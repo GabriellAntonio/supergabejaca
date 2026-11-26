@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Jaca: A Aventura Tropical</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Fredoka', sans-serif;
+            background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 50%, #40916c 100%);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            height: 100%;
+            max-height: 560px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border-radius: 20px;
+            overflow: hidden;
+            background: #87CEEB;
+            border: 4px solid #74c69d;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 45, 30, 0.72);
+            backdrop-filter: blur(5px);
+            z-index: 20;
+            transition: opacity 0.25s ease;
+            padding: 1rem;
+        }
+        .hidden {
+            display: none !important;
+        }
+        .btn-arcade {
+            background: linear-gradient(180deg, #ffbe0b 0%, #fb5607 100%);
+            border: 3px solid #fff;
+            border-radius: 999px;
+            color: #fff;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            box-shadow: 0 6px 0 #9b2226, 0 10px 20px rgba(0,0,0,0.35);
+            transition: transform 0.1s, box-shadow 0.1s;
+            cursor: pointer;
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #9b2226, 0 4px 10px rgba(0,0,0,0.35);
+        }
+        .btn-secondary {
+            background: linear-gradient(180deg, #52b788 0%, #2d6a4f 100%);
+            border: 2px solid #d8f3dc;
+            border-radius: 999px;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: 0 4px 0 #1b4332;
+            transition: transform 0.1s;
+            cursor: pointer;
+        }
+        .btn-secondary:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #1b4332;
+        }
+        .diff-btn.active {
+            background: #ffbe0b;
+            color: #1b4332;
+            border-color: #fff;
+            transform: scale(1.05);
+        }
+        @keyframes bounceFloat {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-10px) rotate(2deg); }
+        }
+        .float-anim {
+            animation: bounceFloat 2.4s ease-in-out infinite;
+        }
+        @media (max-width: 640px) {
+            #game-wrapper {
+                max-height: 100vh;
+                border-radius: 0;
+                border: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- Canvas Principal do Jogo -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD Superior (Visível durante o jogo) -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-0 p-3 sm:p-4 flex justify-between items-start pointer-events-none z-10">
+            <!-- Esquerda: Vidas e Energia -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center gap-1 bg-black/45 px-3 py-1.5 rounded-full border border-white/25 backdrop-blur-sm">
+                    <span id="heartsDisplay" class="text-lg sm:text-xl tracking-wider">❤️❤️❤️</span>
+                </div>
+                <div class="flex items-center gap-2 bg-black/45 px-3 py-1 rounded-full border border-white/20">
+                    <span class="text-xs text-lime-300 font-bold">CAROÇOS:</span>
+                    <div id="ammoBar" class="flex gap-1"></div>
+                </div>
+            </div>
+
+            <!-- Centro: Cenário Atual & Combo -->
+            <div class="flex flex-col items-center">
+                <span id="biomeBadge" class="bg-amber-500/90 text-white text-xs sm:text-sm font-bold px-3 py-0.5 rounded-full shadow border border-white/40 uppercase tracking-wide">
+                    🌴 Pomar Tropical
+                </span>
+                <span id="comboBadge" class="hidden mt-1 bg-fuchsia-600 text-white text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-full animate-bounce shadow">
+                    COMBO x2!
+                </span>
+            </div>
+
+            <!-- Direita: Pontuação e Som -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <div class="bg-black/45 px-3.5 py-1.5 rounded-2xl border border-white/25 text-right backdrop-blur-sm">
+                    <div class="text-[10px] text-amber-300 uppercase font-bold leading-none">Pontos</div>
+                    <div id="scoreDisplay" class="text-white text-lg sm:text-2xl font-bold leading-tight">0</div>
+                </div>
+                <button id="muteBtn" title="Som / Música" class="w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 border border-white/30 text-white flex items-center justify-center text-lg shadow cursor-pointer">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- Controles Touch na Tela (Visível no mobile / durante partida) -->
+        <div id="touchControls" class="hidden absolute bottom-3 left-3 right-3 flex justify-between items-end pointer-events-none z-10 sm:opacity-80">
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="btnJump" class="w-16 h-16 sm:w-14 sm:h-14 rounded-full bg-emerald-500/80 active:bg-emerald-400 border-2 border-white text-white font-bold text-xs flex flex-col items-center justify-center shadow-lg">
+                    <span class="text-xl">⬆️</span>
+                    <span>PULAR</span>
+                </button>
+                <button id="btnDuck" class="w-16 h-16 sm:w-14 sm:h-14 rounded-full bg-amber-500/80 active:bg-amber-400 border-2 border-white text-white font-bold text-xs flex flex-col items-center justify-center shadow-lg">
+                    <span class="text-xl">⬇️</span>
+                    <span>ABAIXAR</span>
+                </button>
+            </div>
+            <button id="btnShoot" class="pointer-events-auto w-20 h-20 sm:w-16 sm:h-16 rounded-full bg-orange-600/85 active:bg-orange-500 border-3 border-yellow-200 text-white font-bold text-xs flex flex-col items-center justify-center shadow-xl">
+                <span class="text-2xl">🌰</span>
+                <span>CAROÇO!</span>
+            </button>
+        </div>
+
+        <!-- TELA INICIAL -->
+        <div id="startScreen" class="ui-overlay text-center">
+            <div class="max-w-lg w-full flex flex-col items-center">
+                <!-- Preview Canvas do Personagem na Tela Inicial -->
+                <canvas id="previewCanvas" width="160" height="175" class="float-anim mb-1 drop-shadow-2xl" style="width: 145px; height: 158px; background: transparent;"></canvas>
+
+                <h1 class="text-3xl sm:text-5xl font-bold text-yellow-300 drop-shadow-[0_4px_0_#1b4332] tracking-tight leading-none">
+                    SUPER JACA
+                </h1>
+                <p class="text-lime-200 text-sm sm:text-lg font-semibold mb-3 tracking-wide">
+                    A Aventura Tropical 🌴
+                </p>
+
+                <!-- Recorde & Upload Opcional da Foto -->
+                <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+                    <div class="bg-black/40 border border-yellow-400/50 px-4 py-1 rounded-full text-yellow-300 text-sm font-bold">
+                        🏆 Recorde: <span id="highScoreStart">0</span>
+                    </div>
+                    <label for="faceUpload" class="btn-secondary px-3 py-1 text-xs sm:text-sm flex items-center gap-1.5" title="Carregue sua foto para encaixar o rosto na fantasia de jaca!">
+                        📸 Encaixar Minha Foto
+                        <input type="file" id="faceUpload" accept="image/*" class="hidden">
+                    </label>
+                </div>
+                <p id="uploadFeedback" class="text-xs text-emerald-200 mb-2 hidden">✅ Foto aplicada na fantasia de Jaca!</p>
+
+                <!-- Seleção de Dificuldade -->
+                <div class="flex items-center gap-2 mb-4 bg-black/35 p-1.5 rounded-full border border-white/15">
+                    <button class="diff-btn px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-white border border-transparent transition" data-diff="easy">Fácil</button>
+                    <button class="diff-btn active px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-white border border-transparent transition" data-diff="normal">Normal</button>
+                    <button class="diff-btn px-3 py-1 rounded-full text-xs sm:text-sm font-bold text-white border border-transparent transition" data-diff="hard">Insano</button>
+                </div>
+
+                <!-- Botão Jogar -->
+                <button id="startBtn" class="btn-arcade px-10 py-3.5 text-xl sm:text-2xl tracking-wider mb-4">
+                    ▶ JOGAR AGORA
+                </button>
+
+                <!-- Instruções Rápidas -->
+                <div class="bg-black/45 border border-white/15 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-emerald-100 grid grid-cols-3 gap-2 w-full">
+                    <div><strong class="text-yellow-300">⬆️ / W / Toque</strong><br>Pular (2x no ar!)</div>
+                    <div><strong class="text-yellow-300">⬇️ / S</strong><br>Abaixar / Deslizar</div>
+                    <div><strong class="text-yellow-300">ESPAÇO / F</strong><br>Tiro de Caroço 🌰</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TELA DE GAME OVER -->
+        <div id="gameOverScreen" class="ui-overlay hidden text-center">
+            <div class="bg-emerald-950/90 border-4 border-amber-400 rounded-3xl p-6 max-w-md w-full shadow-2xl flex flex-col items-center">
+                <div class="text-4xl mb-1">😵‍💫🍈</div>
+                <h2 class="text-3xl sm:text-4xl font-bold text-orange-400 drop-shadow mb-1">FIM DE FEIRA!</h2>
+                <p id="deathReason" class="text-emerald-200 text-sm mb-4">Você escorregou na aventura tropical!</p>
+
+                <div class="grid grid-cols-2 gap-3 w-full mb-5">
+                    <div class="bg-black/40 rounded-2xl p-3 border border-white/10">
+                        <div class="text-xs text-emerald-300 uppercase">Pontuação</div>
+                        <div id="finalScore" class="text-2xl sm:text-3xl font-bold text-white">0</div>
+                    </div>
+                    <div class="bg-black/40 rounded-2xl p-3 border border-yellow-400/30">
+                        <div class="text-xs text-yellow-300 uppercase">Melhor Recorde</div>
+                        <div id="finalHighScore" class="text-2xl sm:text-3xl font-bold text-yellow-300">0</div>
+                    </div>
+                </div>
+
+                <div id="newRecordBadge" class="hidden bg-yellow-400 text-emerald-950 font-bold text-xs px-4 py-1 rounded-full mb-4 animate-pulse">
+                    🎉 NOVO RECORDE TROPICAL! 🎉
+                </div>
+
+                <div class="flex gap-3 w-full">
+                    <button id="menuBtn" class="btn-secondary flex-1 py-3 text-base">
+                        Início
+                    </button>
+                    <button id="restartBtn" class="btn-arcade flex-[2] py-3 text-lg">
+                        🔄 Jogar Novamente
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * SUPER JACA: A AVENTURA TROPICAL
+ * Jogo estilo arcade / endless runner / plataforma em HTML5 Canvas
+ * Com áudio sintetizado via Web Audio API, cenários dinâmicos, sprite fiel do Super Jaca
+ * e monstros espermatozoides animados.
+ */
+
+// ==========================================
+// 1. SISTEMA DE ÁUDIO SINTETIZADO (WEB AUDIO API)
+// ==========================================
+class SoundEngine {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.bgmInterval = null;
+        this.step = 0;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted) {
+            this.stopBGM();
+        } else if (gameState === 'PLAYING') {
+            this.startBGM();
+        }
+        return this.muted;
+    }
+
+    playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            if (slideTo) {
+                osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+            }
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+    }
+
+    playJump(isDouble = false) {
+        this.playTone(isDouble ? 380 : 250, 'sine', 0.22, 0.18, isDouble ? 680 : 500);
+    }
+
+    playShoot() {
+        this.playTone(520, 'triangle', 0.14, 0.22, 160);
+    }
+
+    playCollect(isStar = false) {
+        if (isStar) {
+            this.playTone(587.33, 'sine', 0.12, 0.18);
+            setTimeout(() => this.playTone(880, 'sine', 0.22, 0.2), 70);
+        } else {
+            this.playTone(660, 'sine', 0.12, 0.14, 990);
+        }
+    }
+
+    playSmash() {
+        this.playTone(180, 'sawtooth', 0.18, 0.2, 60);
+    }
+
+    playHit() {
+        this.playTone(160, 'sawtooth', 0.35, 0.25, 45);
+        this.speakDamage();
+    }
+
+    speakDamage() {
+        if (this.muted || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance('Aii Gabe!');
+            utter.lang = 'pt-BR';
+            utter.rate = 1.15;
+            utter.pitch = 1.25;
+            window.speechSynthesis.speak(utter);
+        } catch (e) {}
+    }
+
+    playGameOver() {
+        const notes = [392, 349.23, 329.63, 261.63];
+        notes.forEach((n, idx) => {
+            setTimeout(() => this.playTone(n, 'triangle', 0.28, 0.2), idx * 160);
+        });
+    }
+
+    startBGM() {
+        if (this.muted || !this.ctx || this.bgmInterval) return;
+        const melody = [
+            261.63, 329.63, 392.00, 329.63,
+            440.00, 392.00, 329.63, 293.66,
+            261.63, 329.63, 392.00, 523.25,
+            493.88, 392.00, 329.63, 293.66
+        ];
+        this.step = 0;
+        this.bgmInterval = setInterval(() => {
+            if (this.muted || gameState !== 'PLAYING') return;
+            const note = melody[this.step % melody.length];
+            this.playTone(note, 'triangle', 0.14, 0.045);
+            if (this.step % 2 === 0) {
+                this.playTone(note / 2, 'sine', 0.16, 0.04);
+            }
+            this.step++;
+        }, 210);
+    }
+
+    stopBGM() {
+        if (this.bgmInterval) {
+            clearInterval(this.bgmInterval);
+            this.bgmInterval = null;
+        }
+    }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================
+// 2. CONFIGURAÇÕES E VARIÁVEIS GLOBAIS
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const previewCanvas = document.getElementById('previewCanvas');
+const pCtx = previewCanvas.getContext('2d');
+
+let width = 960;
+let height = 560;
+let groundY = 460;
+
+let gameState = 'START'; // START, PLAYING, GAMEOVER
+let difficulty = 'normal';
+let score = 0;
+let highScore = parseInt(localStorage.getItem('superJacaHighScore') || '0', 10);
+let frameCount = 0;
+let gameSpeed = 6;
+let baseSpeed = 6;
+let combo = 1;
+let comboTimer = 0;
+let shakeTimer = 0;
+
+// Foto personalizada opcional carregada pelo usuário
+let customFaceImage = null;
+
+// Biomas / Cenários que mudam conforme a pontuação
+const BIOMES = [
+    {
+        name: '🌴 Pomar Tropical',
+        skyTop: '#38bdf8',
+        skyBottom: '#bae6fd',
+        hillsBack: '#4ade80',
+        hillsFront: '#22c55e',
+        groundTop: '#65a30d',
+        groundMain: '#854d0e',
+        accent: '#facc15'
+    },
+    {
+        name: '🧺 Feira Livre',
+        skyTop: '#fb923c',
+        skyBottom: '#fef08a',
+        hillsBack: '#f87171',
+        hillsFront: '#fb7185',
+        groundTop: '#d97706',
+        groundMain: '#78350f',
+        accent: '#ef4444'
+    },
+    {
+        name: '🍳 Cozinha Gigante',
+        skyTop: '#94a3b8',
+        skyBottom: '#f1f5f9',
+        hillsBack: '#cbd5e1',
+        hillsFront: '#94a3b8',
+        groundTop: '#0284c7',
+        groundMain: '#1e293b',
+        accent: '#38bdf8'
+    }
+];
+let currentBiomeIndex = 0;
+
+// Entidades
+let projectiles = [];
+let obstacles = [];
+let collectibles = [];
+let particles = [];
+let floatingTexts = [];
+let clouds = [];
+
+// ==========================================
+// 3. RENDERIZAÇÃO DO PERSONAGEM (SUPER JACA)
+// ==========================================
+const jacaPatternCanvas = document.createElement('canvas');
+jacaPatternCanvas.width = 24;
+jacaPatternCanvas.height = 24;
+const jpCtx = jacaPatternCanvas.getContext('2d');
+jpCtx.fillStyle = '#6b8e23';
+jpCtx.fillRect(0, 0, 24, 24);
+const bumps = [
+    [4, 4, '#8db600'], [12, 5, '#556b2f'], [20, 4, '#9acd32'],
+    [2, 12, '#556b2f'], [9, 13, '#9acd32'], [17, 12, '#8db600'],
+    [5, 20, '#8db600'], [14, 20, '#556b2f'], [21, 19, '#9acd32']
+];
+bumps.forEach(([bx, by, col]) => {
+    jpCtx.fillStyle = col;
+    jpCtx.beginPath();
+    jpCtx.arc(bx, by, 3.2, 0, Math.PI * 2);
+    jpCtx.fill();
+    jpCtx.fillStyle = 'rgba(255,255,255,0.18)';
+    jpCtx.beginPath();
+    jpCtx.arc(bx - 1, by - 1, 1.2, 0, Math.PI * 2);
+    jpCtx.fill();
+});
+const jacaTexturePattern = ctx.createPattern(jacaPatternCanvas, 'repeat');
+
+function drawSuperJacaCharacter(targetCtx, x, y, w, h, animTime, isDucking = false, isInvulnerable = false, shootRecoil = 0) {
+    targetCtx.save();
+
+    if (isInvulnerable && Math.floor(animTime * 20) % 2 === 0) {
+        targetCtx.globalAlpha = 0.55;
+    }
+
+    const cx = x + w / 2;
+    const bottomY = y + h;
+
+    const runBounce = isDucking ? 0 : Math.abs(Math.sin(animTime * 14)) * 6;
+    const squashX = isDucking ? 1.18 : 1 + Math.sin(animTime * 14) * 0.03;
+    const squashY = isDucking ? 0.72 : 1 - Math.sin(animTime * 14) * 0.03;
+
+    targetCtx.translate(cx, bottomY);
+    targetCtx.scale(squashX, squashY);
+
+    // 1. PERNAS E PÉS TEXTURIZADOS
+    const legSwing = Math.sin(animTime * 14) * 14;
+    drawJacaLimb(targetCtx, -14 - legSwing * 0.5, -26, 15, 24, -legSwing * 0.03);
+    drawJacaLimb(targetCtx, 4 + legSwing * 0.5, -26, 15, 24, legSwing * 0.03);
+
+    // 2. BRAÇO TRASEIRO
+    const armSwing = Math.cos(animTime * 14) * 12;
+    drawJacaLimb(targetCtx, 18, -78 + runBounce, 14, 28, -0.4 + armSwing * 0.02);
+
+    // 3. CORPO PRINCIPAL DA JACA
+    const bodyTopY = -114 + runBounce;
+    const bodyBottomY = -20;
+    const bodyMidY = (bodyTopY + bodyBottomY) / 2;
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, bodyTopY);
+    targetCtx.bezierCurveTo(26, bodyTopY + 4, 44, bodyMidY - 5, 42, bodyBottomY - 12);
+    targetCtx.quadraticCurveTo(40, bodyBottomY + 4, 0, bodyBottomY + 4);
+    targetCtx.quadraticCurveTo(-40, bodyBottomY + 4, -42, bodyBottomY - 12);
+    targetCtx.bezierCurveTo(-44, bodyMidY - 5, -26, bodyTopY + 4, 0, bodyTopY);
+    targetCtx.closePath();
+
+    targetCtx.fillStyle = jacaTexturePattern || '#739926';
+    targetCtx.fill();
+
+    const bodyGrad = targetCtx.createRadialGradient(-10, bodyMidY - 10, 8, 0, bodyMidY, 52);
+    bodyGrad.addColorStop(0, 'rgba(217, 249, 157, 0.22)');
+    bodyGrad.addColorStop(0.7, 'rgba(63, 98, 18, 0.12)');
+    bodyGrad.addColorStop(1, 'rgba(26, 46, 5, 0.52)');
+    targetCtx.fillStyle = bodyGrad;
+    targetCtx.fill();
+
+    targetCtx.lineWidth = 2.5;
+    targetCtx.strokeStyle = '#365314';
+    targetCtx.stroke();
+    targetCtx.restore();
+
+    // 4. GALHO MARROM E FOLHAS VERDES NO TOPO DA CABEÇA
+    const stemY = bodyTopY + 2;
+    targetCtx.save();
+    targetCtx.translate(0, stemY);
+    targetCtx.rotate(Math.sin(animTime * 8) * 0.06);
+
+    targetCtx.fillStyle = '#7c4a21';
+    targetCtx.strokeStyle = '#45240b';
+    targetCtx.lineWidth = 2;
+    targetCtx.beginPath();
+    targetCtx.moveTo(-4, 2);
+    targetCtx.lineTo(-2, -16);
+    targetCtx.lineTo(5, -15);
+    targetCtx.lineTo(3, 2);
+    targetCtx.closePath();
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    drawLeaf(targetCtx, -2, -10, -26, -16, -0.35);
+    drawLeaf(targetCtx, -2, -8, -24, -4, -0.65);
+    drawLeaf(targetCtx, 3, -9, 27, -6, 0.45);
+    targetCtx.restore();
+
+    // 5. ABERTURA DA FANTASIA + ROSTO SORRIDENTE COM BARBA E CABELO ESCURO
+    const faceCenterY = bodyTopY + 27;
+    const faceRadiusX = 18;
+    const faceRadiusY = 20;
+
+    targetCtx.fillStyle = '#1a2e05';
+    targetCtx.beginPath();
+    targetCtx.ellipse(2, faceCenterY, faceRadiusX + 3.5, faceRadiusY + 3.5, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.ellipse(2, faceCenterY, faceRadiusX, faceRadiusY, 0, 0, Math.PI * 2);
+    targetCtx.clip();
+
+    if (customFaceImage) {
+        targetCtx.drawImage(
+            customFaceImage,
+            2 - faceRadiusX,
+            faceCenterY - faceRadiusY,
+            faceRadiusX * 2,
+            faceRadiusY * 2
+        );
+    } else {
+        targetCtx.fillStyle = '#f3c19d';
+        targetCtx.fillRect(-20, faceCenterY - 24, 46, 48);
+
+        targetCtx.fillStyle = '#e0a680';
+        targetCtx.beginPath();
+        targetCtx.ellipse(-10, faceCenterY + 2, 10, 18, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.fillStyle = '#1f1612';
+        targetCtx.beginPath();
+        targetCtx.arc(2, faceCenterY - 9, 17, Math.PI, Math.PI * 2);
+        targetCtx.quadraticCurveTo(18, faceCenterY - 14, 14, faceCenterY - 6);
+        targetCtx.quadraticCurveTo(2, faceCenterY - 12, -11, faceCenterY - 6);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        targetCtx.fillStyle = '#1f1612';
+        targetCtx.beginPath();
+        targetCtx.arc(2, faceCenterY + 4, 16.5, 0.05 * Math.PI, 0.95 * Math.PI);
+        targetCtx.lineTo(-13, faceCenterY + 2);
+        targetCtx.quadraticCurveTo(-7, faceCenterY + 11, 3, faceCenterY + 11);
+        targetCtx.quadraticCurveTo(13, faceCenterY + 11, 17, faceCenterY + 2);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        targetCtx.beginPath();
+        targetCtx.ellipse(4, faceCenterY + 4.5, 8.5, 2.8, 0, Math.PI, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.strokeStyle = '#1f1612';
+        targetCtx.lineWidth = 2.2;
+        targetCtx.beginPath();
+        targetCtx.moveTo(-6, faceCenterY - 6);
+        targetCtx.lineTo(-1, faceCenterY - 7);
+        targetCtx.moveTo(6, faceCenterY - 7);
+        targetCtx.lineTo(12, faceCenterY - 6);
+        targetCtx.stroke();
+
+        targetCtx.fillStyle = '#1c1917';
+        targetCtx.beginPath();
+        targetCtx.arc(-3.5, faceCenterY - 2.5, 1.9, 0, Math.PI * 2);
+        targetCtx.arc(8.5, faceCenterY - 2.5, 1.9, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.arc(-4, faceCenterY - 3, 0.7, 0, Math.PI * 2);
+        targetCtx.arc(8, faceCenterY - 3, 0.7, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.fillStyle = '#dfa078';
+        targetCtx.beginPath();
+        targetCtx.arc(3.5, faceCenterY + 1, 2.3, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        if (shootRecoil > 0) {
+            targetCtx.arc(4, faceCenterY + 8, 4.5, 0, Math.PI * 2);
+        } else {
+            targetCtx.arc(4, faceCenterY + 6.5, 6.5, 0.08 * Math.PI, 0.92 * Math.PI);
+        }
+        targetCtx.fill();
+    }
+    targetCtx.restore();
+
+    // 6. BRAÇO DIANTEIRO COM LUVA TEXTURIZADA DE JACA
+    const frontArmAngle = shootRecoil > 0 ? -1.1 : (0.35 - armSwing * 0.025);
+    drawJacaLimb(targetCtx, -10, -74 + runBounce, 15, 30, frontArmAngle, true);
+
+    targetCtx.restore();
+}
+
+function drawJacaLimb(targetCtx, lx, ly, lw, lh, angle, hasMitten = false) {
+    targetCtx.save();
+    targetCtx.translate(lx, ly);
+    targetCtx.rotate(angle);
+
+    targetCtx.fillStyle = jacaTexturePattern || '#6b8e23';
+    targetCtx.strokeStyle = '#365314';
+    targetCtx.lineWidth = 2;
+
+    targetCtx.beginPath();
+    targetCtx.roundRect(-lw / 2, 0, lw, lh, 8);
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    if (hasMitten) {
+        targetCtx.beginPath();
+        targetCtx.arc(0, lh + 2, lw * 0.58, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+    }
+    targetCtx.restore();
+}
+
+function drawLeaf(targetCtx, x1, y1, x2, y2, curveAngle) {
+    targetCtx.save();
+    targetCtx.fillStyle = '#2d6a4f';
+    targetCtx.strokeStyle = '#1b4332';
+    targetCtx.lineWidth = 1.5;
+    targetCtx.beginPath();
+    targetCtx.moveTo(x1, y1);
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+    targetCtx.quadraticCurveTo(midX, midY - 10, x2, y2);
+    targetCtx.quadraticCurveTo(midX, midY + 9, x1, y1);
+    targetCtx.fill();
+    targetCtx.stroke();
+    targetCtx.restore();
+}
+
+// ==========================================
+// 4. OBJETO DO JOGADOR
+// ==========================================
+const player = {
+    x: 110,
+    y: 340,
+    width: 68,
+    height: 120,
+    vy: 0,
+    gravity: 0.72,
+    jumpForce: -14.5,
+    jumpsLeft: 2,
+    maxJumps: 2,
+    isDucking: false,
+    lives: 3,
+    maxLives: 3,
+    ammo: 5,
+    maxAmmo: 5,
+    ammoRegenTimer: 0,
+    invulnTimer: 0,
+    shootRecoil: 0,
+    speechTimer: 0,
+    speechText: '',
+
+    reset() {
+        this.width = 68;
+// ... existing code ... -->
+        this.ammoRegenTimer = 0;
+        this.invulnTimer = 0;
+        this.shootRecoil = 0;
+        this.speechTimer = 0;
+        this.speechText = '';
+    },
+
+    jump() {
+        if (this.jumpsLeft > 0) {
+            const isDouble = this.jumpsLeft < this.maxJumps;
+            this.vy = isDouble ? this.jumpForce * 0.9 : this.jumpForce;
+            this.jumpsLeft--;
+            this.isDucking = false;
+            sound.playJump(isDouble);
+            spawnParticles(this.x + this.width / 2, this.y + this.height, '#d9f99d', 8);
+        }
+    },
+
+    shoot() {
+        if (this.ammo > 0 && this.shootRecoil <= 0) {
+            this.ammo--;
+            this.shootRecoil = 12;
+            sound.playShoot();
+            projectiles.push({
+                x: this.x + this.width - 5,
+                y: this.y + (this.isDucking ? 35 : 52),
+                vx: 14 + gameSpeed * 0.4,
+                vy: -1.2,
+                radius: 10,
+                rotation: 0
+            });
+            updateHUD();
+        }
+    },
+
+    update() {
+        if (this.ammo < this.maxAmmo) {
+            this.ammoRegenTimer++;
+            if (this.ammoRegenTimer >= 75) {
+                this.ammo++;
+                this.ammoRegenTimer = 0;
+                updateHUD();
+            }
+        }
+
+        if (this.invulnTimer > 0) this.invulnTimer--;
+        if (this.shootRecoil > 0) this.shootRecoil--;
+        if (this.speechTimer > 0) this.speechTimer--;
+
+        const targetHeight = this.isDucking ? 76 : 120;
+        if (this.height !== targetHeight) {
+            const diff = this.height - targetHeight;
+            this.height = targetHeight;
+            this.y += diff;
+        }
+
+        this.vy += this.isDucking ? this.gravity * 1.8 : this.gravity;
+        this.y += this.vy;
+
+        if (this.y + this.height >= groundY) {
+            this.y = groundY - this.height;
+            this.vy = 0;
+            this.jumpsLeft = this.maxJumps;
+        }
+    },
+
+    draw() {
+        drawSuperJacaCharacter(
+            ctx,
+            this.x,
+            this.y,
+            this.width,
+            this.height,
+            frameCount * 0.045,
+            this.isDucking,
+            this.invulnTimer > 0,
+            this.shootRecoil
+        );
+
+        // Balão de fala quando toma dano ("Aii Gabe")
+        if (this.speechTimer > 0 && this.speechText) {
+            ctx.save();
+            const bubbleX = this.x + this.width / 2 + 12;
+            const bubbleY = this.y - 26 - Math.sin((65 - this.speechTimer) * 0.1) * 4;
+            ctx.font = 'bold 17px Fredoka, sans-serif';
+            const textMetrics = ctx.measureText(this.speechText);
+            const padX = 12;
+            const bw = textMetrics.width + padX * 2;
+            const bh = 30;
+
+            // Fundo branco do balão
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#1b4332';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(bubbleX - bw / 2, bubbleY - bh / 2, bw, bh, 12);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pontinha do balão apontando para o rosto
+            ctx.beginPath();
+            ctx.moveTo(bubbleX - 8, bubbleY + bh / 2 - 1);
+            ctx.lineTo(bubbleX - 14, bubbleY + bh / 2 + 8);
+            ctx.lineTo(bubbleX + 2, bubbleY + bh / 2 - 1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Texto da fala
+            ctx.fillStyle = '#dc2626';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(this.speechText, bubbleX, bubbleY + 1);
+            ctx.restore();
+        }
+    }
+};
+
+// ==========================================
+// 5. SPAWN DE MONSTROS E COLETÁVEIS
+// ==========================================
+let spawnTimer = 0;
+
+function spawnEntities() {
+    spawnTimer--;
+    if (spawnTimer > 0) return;
+
+    const minGap = Math.max(52, 98 - gameSpeed * 2.5);
+    spawnTimer = Math.floor(minGap + Math.random() * 45);
+
+    const rand = Math.random();
+
+    if (rand < 0.32) {
+        // Voador Rasante (Ar): Espermatozoide aéreo de óculos escuros na altura da cabeça
+        obstacles.push({
+            type: 'sperm_flyer',
+            x: width + 50,
+            y: groundY - 112,
+            width: 68,
+            height: 34,
+            hp: 1,
+            maxHp: 1,
+            destructible: true,
+            passed: false,
+            phase: Math.random() * Math.PI * 2
+        });
+    } else if (rand < 0.78) {
+        // Rastejante Veloz (Chão): Espermatozoide terrestre com sobrancelhas bravas
+        obstacles.push({
+            type: 'sperm_crawler',
+            x: width + 50,
+            y: groundY - 42,
+            width: 66,
+            height: 40,
+            hp: 1,
+            maxHp: 1,
+            destructible: true,
+            passed: false,
+            phase: Math.random() * Math.PI * 2
+        });
+    } else {
+        // Mega Chefe / Gigante Saltador: Variante maior com coroa que quica e exige 2 tiros
+        obstacles.push({
+            type: 'sperm_boss',
+            x: width + 60,
+            y: groundY - 76,
+            baseY: groundY - 76,
+            vy: -11,
+            width: 88,
+            height: 68,
+            hp: 2,
+            maxHp: 2,
+            destructible: true,
+            passed: false,
+            phase: Math.random() * Math.PI * 2
+        });
+    }
+
+    // Spawn de Coletáveis (Gomos dourados de jaca e Vitaminas verdes)
+    if (Math.random() < 0.78) {
+        const itemRoll = Math.random();
+        let itemType = 'gomo';
+        if (itemRoll > 0.86 && player.lives < player.maxLives) {
+            itemType = 'heart';
+        } else if (itemRoll > 0.58) {
+            itemType = 'golden_gomo';
+        }
+
+        const arcHeight = Math.random() < 0.5 ? 55 : 138;
+        collectibles.push({
+            type: itemType,
+            x: width + 95,
+            y: groundY - arcHeight,
+            radius: 17,
+            bobOffset: Math.random() * Math.PI * 2
+        });
+    }
+}
+
+// ==========================================
+// 6. PARTÍCULAS E TEXTOS FLUTUANTES
+// ==========================================
+function spawnParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 5;
+        particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 2,
+            size: 3 + Math.random() * 4,
+            color,
+            life: 25 + Math.random() * 15
+        });
+    }
+}
+
+function addFloatingText(x, y, text, color = '#fff') {
+    floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 45
+    });
+}
+
+// ==========================================
+// 7. ATUALIZAÇÃO DO JOGO (LOOP LÓGICO)
+// ==========================================
+function updateGame() {
+    frameCount++;
+
+    // Progressão de velocidade e bioma
+    const speedGrowth = difficulty === 'easy' ? 0.0008 : (difficulty === 'hard' ? 0.0022 : 0.0014);
+    gameSpeed = Math.min(16, baseSpeed + frameCount * speedGrowth);
+
+    // Pontuação passiva por distância
+    if (frameCount % 6 === 0) {
+        score += 1;
+        updateHUD();
+    }
+
+    // Troca de cenário a cada 600 pontos
+    const newBiome = Math.floor(score / 600) % BIOMES.length;
+    if (newBiome !== currentBiomeIndex) {
+        currentBiomeIndex = newBiome;
+        document.getElementById('biomeBadge').textContent = BIOMES[currentBiomeIndex].name;
+        addFloatingText(width / 2, height * 0.35, `CENÁRIO: ${BIOMES[currentBiomeIndex].name}`, '#fde047');
+    }
+
+    // Temporizador do Combo
+    if (comboTimer > 0) {
+        comboTimer--;
+        if (comboTimer <= 0) {
+            combo = 1;
+            document.getElementById('comboBadge').classList.add('hidden');
+        }
+    }
+
+    if (shakeTimer > 0) shakeTimer--;
+
+    // Atualiza Nuvens
+    clouds.forEach(c => {
+        c.x -= c.speed;
+        if (c.x + c.w < 0) c.x = width + 50;
+    });
+
+    // Atualiza Jogador
+    player.update();
+
+    // Atualiza Projéteis (Caroços de Jaca)
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.14;
+        p.rotation += 0.25;
+
+        if (p.x > width + 30 || p.y > groundY) {
+            projectiles.splice(i, 1);
+            continue;
+        }
+
+        // Colisão Caroço vs Monstro Espermatozoide
+        for (let j = obstacles.length - 1; j >= 0; j--) {
+            const obs = obstacles[j];
+            if (obs.destructible &&
+                p.x + p.radius > obs.x &&
+                p.x - p.radius < obs.x + obs.width &&
+                p.y + p.radius > obs.y &&
+                p.y - p.radius < obs.y + obs.height) {
+
+                obs.hp--;
+                projectiles.splice(i, 1);
+
+                if (obs.hp <= 0) {
+                    sound.playSmash();
+                    spawnParticles(obs.x + obs.width / 2, obs.y + obs.height / 2, '#ffffff', 16);
+                    spawnParticles(obs.x + obs.width / 2, obs.y + obs.height / 2, '#bae6fd', 10);
+                    const basePts = obs.type === 'sperm_boss' ? 150 : 60;
+                    const bonus = basePts * combo;
+                    score += bonus;
+                    const label = obs.type === 'sperm_boss' ? `MEGA CHEFE DERROTADO! +${bonus}` : `SPLASH! +${bonus}`;
+                    addFloatingText(obs.x + 20, obs.y - 12, label, '#fde047');
+                    obstacles.splice(j, 1);
+                } else {
+                    sound.playHit();
+                    spawnParticles(p.x, p.y, '#fef08a', 10);
+                    addFloatingText(obs.x + 20, obs.y - 12, 'BLINDAGEM QUEBRADA! (1/2)', '#fb923c');
+                }
+                updateHUD();
+                break;
+            }
+        }
+    }
+
+    // Spawn e Atualização de Monstros
+    spawnEntities();
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        const speedMult = obs.type === 'sperm_flyer' ? 1.24 : (obs.type === 'sperm_crawler' ? 1.08 : 0.92);
+        obs.x -= gameSpeed * speedMult;
+
+        // Movimento saltitante do Mega Chefe
+        if (obs.type === 'sperm_boss') {
+            obs.vy += 0.55;
+            obs.y += obs.vy;
+            if (obs.y >= obs.baseY) {
+                obs.y = obs.baseY;
+                obs.vy = -10.5;
+                spawnParticles(obs.x + obs.width * 0.35, groundY, 'rgba(255,255,255,0.7)', 5);
+            }
+        }
+
+        // Pontos por desviar com sucesso
+        if (!obs.passed && obs.x + obs.width < player.x) {
+            obs.passed = true;
+            score += 10 * combo;
+            updateHUD();
+        }
+
+        if (obs.x + obs.width < -80) {
+            obstacles.splice(i, 1);
+            continue;
+        }
+
+        // Hitbox justa focada na cabeça do monstro
+        const padX = 12;
+        const padY = 10;
+        if (player.invulnTimer <= 0 &&
+            player.x + padX < obs.x + obs.width * 0.78 &&
+            player.x + player.width - padX > obs.x + 6 &&
+            player.y + padY < obs.y + obs.height - 4 &&
+            player.y + player.height - padY > obs.y + 4) {
+
+            player.lives--;
+            player.invulnTimer = 85;
+            player.speechText = 'Aii Gabe';
+            player.speechTimer = 65;
+            combo = 1;
+            document.getElementById('comboBadge').classList.add('hidden');
+            shakeTimer = 16;
+            sound.playHit();
+            spawnParticles(player.x + player.width / 2, player.y + player.height / 2, '#ef4444', 18);
+            addFloatingText(player.x + 25, player.y - 15, 'Aii Gabe! -1 ❤️', '#f87171');
+            obstacles.splice(i, 1);
+            updateHUD();
+
+            if (player.lives <= 0) {
+                triggerGameOver(obs.type);
+                return;
+            }
+        }
+    }
+
+    // Atualização de Coletáveis (Gomos dourados de jaca e Vitaminas verdes)
+    for (let i = collectibles.length - 1; i >= 0; i--) {
+        const item = collectibles[i];
+        item.x -= gameSpeed;
+        const bobY = item.y + Math.sin(frameCount * 0.1 + item.bobOffset) * 6;
+
+        if (item.x + item.radius < -30) {
+            collectibles.splice(i, 1);
+            continue;
+        }
+
+        const dx = (player.x + player.width / 2) - item.x;
+        const dy = (player.y + player.height / 2) - bobY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < item.radius + player.width * 0.55) {
+            if (item.type === 'heart') {
+                sound.playCollect(true);
+                player.lives = Math.min(player.maxLives, player.lives + 1);
+                addFloatingText(item.x, bobY - 10, 'VITAMINA VERDE +1 ❤️', '#4ade80');
+                spawnParticles(item.x, bobY, '#4ade80', 12);
+            } else if (item.type === 'golden_gomo') {
+                sound.playCollect(true);
+                combo = Math.min(5, combo + 1);
+                comboTimer = 240;
+                const pts = 100 * combo;
+                score += pts;
+                const comboBadge = document.getElementById('comboBadge');
+                comboBadge.textContent = `COMBO x${combo}!`;
+                comboBadge.classList.remove('hidden');
+                addFloatingText(item.x, bobY - 10, `GOMO REAL! +${pts}`, '#fde047');
+                spawnParticles(item.x, bobY, '#fde047', 14);
+            } else {
+                sound.playCollect(false);
+                const pts = 30 * combo;
+                score += pts;
+                addFloatingText(item.x, bobY - 10, `GOMO DOCE! +${pts}`, '#facc15');
+                spawnParticles(item.x, bobY, '#facc15', 8);
+            }
+            collectibles.splice(i, 1);
+            updateHUD();
+        }
+    }
+
+    // Partículas
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.25;
+        pt.life--;
+        if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Textos Flutuantes
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y -= 1.2;
+        ft.life--;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+// ==========================================
+// 8. RENDERIZAÇÃO DO CENÁRIO E ENTIDADES
+// ==========================================
+function drawBackground() {
+    const biome = BIOMES[currentBiomeIndex];
+
+    // Céu Gradiente
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+    skyGrad.addColorStop(0, biome.skyTop);
+    skyGrad.addColorStop(1, biome.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Sol / Luz Ambiental
+    ctx.fillStyle = 'rgba(255, 253, 208, 0.45)';
+    ctx.beginPath();
+    ctx.arc(width * 0.82, height * 0.2, 55, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Nuvens Parallax
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    clouds.forEach(c => {
+        ctx.beginPath();
+        ctx.roundRect(c.x, c.y, c.w, c.h, 20);
+        ctx.fill();
+    });
+
+    // Colinas Distantes (Parallax lento)
+    ctx.fillStyle = biome.hillsBack;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    for (let x = 0; x <= width + 120; x += 120) {
+        const scrollX = (x + frameCount * gameSpeed * 0.15);
+        const h = Math.sin(scrollX * 0.008) * 45 + 75;
+        ctx.lineTo(x, groundY - h);
+    }
+    ctx.lineTo(width, groundY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Colinas Próximas (Parallax médio)
+    ctx.fillStyle = biome.hillsFront;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    for (let x = 0; x <= width + 90; x += 90) {
+        const scrollX = (x + frameCount * gameSpeed * 0.35);
+        const h = Math.cos(scrollX * 0.012) * 30 + 45;
+        ctx.lineTo(x, groundY - h);
+    }
+    ctx.lineTo(width, groundY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Chão Principal
+    ctx.fillStyle = biome.groundMain;
+    ctx.fillRect(0, groundY, width, height - groundY);
+
+    // Faixa de Grama / Piso Superior
+    ctx.fillStyle = biome.groundTop;
+    ctx.fillRect(0, groundY, width, 18);
+
+    // Detalhes em movimento no chão para sensação de velocidade
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    const stripeW = 48;
+    const offset = (frameCount * gameSpeed) % (stripeW * 2);
+    for (let x = -offset; x < width; x += stripeW * 2) {
+        ctx.fillRect(x, groundY + 4, stripeW, 8);
+    }
+}
+
+function drawObstacles() {
+    obstacles.forEach(obs => {
+        ctx.save();
+        const isBoss = obs.type === 'sperm_boss';
+        const isFlyer = obs.type === 'sperm_flyer';
+
+        // Dimensões da cabeça ovalada (apontando para a esquerda, onde está o Super Jaca)
+        const headRx = isBoss ? 27 : (isFlyer ? 20 : 21);
+        const headRy = isBoss ? 22 : (isFlyer ? 14 : 16);
+        const headCx = obs.x + headRx + 4;
+        const headCy = obs.y + obs.height * 0.54;
+
+        // 1. RABICHO ONDULADO ANIMADO EM TEMPO REAL (Cauda sinusoidal)
+        const tailStartX = headCx + headRx - 4;
+        const tailLen = isBoss ? 54 : 44;
+        const tailFreq = isFlyer ? 0.36 : 0.28;
+        const tailAmp = isBoss ? 11 : 8;
+
+        ctx.beginPath();
+        ctx.moveTo(tailStartX, headCy);
+        for (let t = 0; t <= tailLen; t += 4) {
+            const progress = t / tailLen;
+            const wave = Math.sin(frameCount * tailFreq + obs.phase - t * 0.14) * tailAmp * (0.3 + progress * 0.9);
+            ctx.lineTo(tailStartX + t, headCy + wave);
+        }
+        ctx.lineCap = 'round';
+        ctx.lineWidth = isBoss ? 7 : 5;
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.85)';
+        ctx.stroke();
+
+        ctx.lineWidth = isBoss ? 4 : 2.8;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // 2. CABEÇA OVAL BRANCA / TRANSLÚCIDA COM SOMBREADO SUAVE
+        ctx.beginPath();
+        ctx.ellipse(headCx, headCy, headRx, headRy, 0, 0, Math.PI * 2);
+        const headGrad = ctx.createRadialGradient(
+            headCx - headRx * 0.3,
+            headCy - headRy * 0.35,
+            3,
+            headCx,
+            headCy,
+            headRx * 1.15
+        );
+        headGrad.addColorStop(0, '#ffffff');
+        headGrad.addColorStop(0.65, '#f1f5f9');
+        headGrad.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = headGrad;
+        ctx.fill();
+
+        // Contorno cartunesco
+        ctx.lineWidth = isBoss ? 3 : 2.2;
+        ctx.strokeStyle = isBoss && obs.hp === 1 ? '#f97316' : '#64748b';
+        ctx.stroke();
+
+        // Brilho especular fofo no topo da cabeça
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(headCx - headRx * 0.25, headCy - headRy * 0.45, headRx * 0.35, headRy * 0.18, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3. EXPRESSÕES FACIAIS CARICATAS POR TIPO DE MONSTRO
+        if (isFlyer) {
+            // VOADOR RASANTE: Óculos escuros estilosos + sorriso maroto
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(headCx - 16, headCy - 6, 11, 8, 2);
+            ctx.roundRect(headCx - 3, headCy - 6, 11, 8, 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(headCx - 5, headCy - 3);
+            ctx.lineTo(headCx - 2, headCy - 3);
+            ctx.moveTo(headCx + 8, headCy - 4);
+            ctx.lineTo(headCx + 15, headCy - 6);
+            ctx.stroke();
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(headCx - 14, headCy - 5, 3, 2);
+            ctx.fillRect(headCx - 1, headCy - 5, 3, 2);
+            ctx.beginPath();
+            ctx.arc(headCx - 5, headCy + 4, 5, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+        } else if (isBoss) {
+            // MEGA CHEFE SALTADOR: Coroa dourada + olhos arregalados + bocão
+            const crownY = headCy - headRy - 2;
+            ctx.fillStyle = '#facc15';
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(headCx - 12, crownY);
+            ctx.lineTo(headCx - 14, crownY - 13);
+            ctx.lineTo(headCx - 5, crownY - 6);
+            ctx.lineTo(headCx, crownY - 16);
+            ctx.lineTo(headCx + 5, crownY - 6);
+            ctx.lineTo(headCx + 14, crownY - 13);
+            ctx.lineTo(headCx + 12, crownY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            drawCartoonEye(ctx, headCx - 12, headCy - 3, 5.5);
+            drawCartoonEye(ctx, headCx + 1, headCy - 3, 5.5);
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(headCx - 18, headCy - 11);
+            ctx.lineTo(headCx - 7, headCy - 7);
+            ctx.moveTo(headCx + 7, headCy - 11);
+            ctx.lineTo(headCx - 4, headCy - 7);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.ellipse(headCx - 6, headCy + 10, 7, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        } else {
+            // RASTEJANTE VELOZ (CHÃO): Olhos grandes + sobrancelhas bravas
+            drawCartoonEye(ctx, headCx - 10, headCy - 1, 4.5);
+            drawCartoonEye(ctx, headCx + 1, headCy - 1, 4.5);
+
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(headCx - 15, headCy - 8);
+            ctx.lineTo(headCx - 6, headCy - 4);
+            ctx.moveTo(headCx + 6, headCy - 8);
+            ctx.lineTo(headCx - 3, headCy - 4);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(headCx - 11, headCy + 7);
+            ctx.quadraticCurveTo(headCx - 5, headCy + 4, headCx + 1, headCy + 7);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    });
+}
+
+function drawCartoonEye(targetCtx, ex, ey, r) {
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.strokeStyle = '#0f172a';
+    targetCtx.lineWidth = 1.6;
+    targetCtx.beginPath();
+    targetCtx.arc(ex, ey, r, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    targetCtx.fillStyle = '#0f172a';
+    targetCtx.beginPath();
+    targetCtx.arc(ex - r * 0.35, ey, r * 0.48, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.beginPath();
+    targetCtx.arc(ex - r * 0.45, ey - r * 0.25, r * 0.2, 0, Math.PI * 2);
+    targetCtx.fill();
+}
+
+function drawCollectibles() {
+    collectibles.forEach(item => {
+        const bobY = item.y + Math.sin(frameCount * 0.1 + item.bobOffset) * 6;
+        ctx.save();
+        ctx.translate(item.x, bobY);
+
+        ctx.fillStyle = item.type === 'heart'
+            ? 'rgba(74, 222, 128, 0.35)'
+            : (item.type === 'golden_gomo' ? 'rgba(253, 224, 71, 0.45)' : 'rgba(250, 204, 21, 0.3)');
+        ctx.beginPath();
+        ctx.arc(0, 0, item.radius + 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (item.type === 'heart') {
+            ctx.font = '24px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('💚', 0, 1);
+        } else {
+            const scale = item.type === 'golden_gomo' ? 1.18 : 0.96;
+            ctx.scale(scale, scale);
+            ctx.rotate(Math.sin(frameCount * 0.08 + item.bobOffset) * 0.18);
+
+            ctx.fillStyle = item.type === 'golden_gomo' ? '#fde047' : '#facc15';
+            ctx.strokeStyle = '#ca8a04';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-12, 2);
+            ctx.quadraticCurveTo(-8, -12, 4, -10);
+            ctx.quadraticCurveTo(14, -7, 12, 5);
+            ctx.quadraticCurveTo(6, 13, -6, 10);
+            ctx.quadraticCurveTo(-13, 8, -12, 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.ellipse(-2, -3, 5, 2.5, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    });
+}
+
+function drawProjectiles() {
+    projectiles.forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+
+        // Caroço de jaca marrom brilhante
+        ctx.fillStyle = '#78350f';
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.radius + 3, p.radius - 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(-3, -3, 4, 2, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    });
+}
+
+function drawParticlesAndText() {
+    particles.forEach(pt => {
+        ctx.globalAlpha = Math.max(0, pt.life / 35);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    floatingTexts.forEach(ft => {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life / 20);
+        ctx.font = 'bold 17px Fredoka, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = '#064e3b';
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+    });
+}
+
+function renderGame() {
+    ctx.save();
+    if (shakeTimer > 0) {
+        const dx = (Math.random() - 0.5) * 10;
+        const dy = (Math.random() - 0.5) * 10;
+        ctx.translate(dx, dy);
+    }
+
+    drawBackground();
+    drawCollectibles();
+    drawObstacles();
+    drawProjectiles();
+    player.draw();
+    drawParticlesAndText();
+
+    ctx.restore();
+}
+
+// ==========================================
+// 9. LOOP PRINCIPAL E PREVIEW DA TELA INICIAL
+// ==========================================
+let previewTick = 0;
+function gameLoop() {
+    if (gameState === 'START') {
+        previewTick += 0.03;
+        pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        drawSuperJacaCharacter(pCtx, 46, 28, 68, 128, previewTick, false, false, 0);
+    } else if (gameState === 'PLAYING') {
+        updateGame();
+        renderGame();
+    }
+    requestAnimationFrame(gameLoop);
+}
+
+// ==========================================
+// 10. CONTROLE DE ESTADO, HUD E EVENTOS
+// ==========================================
+function updateHUD() {
+    document.getElementById('scoreDisplay').textContent = score;
+    document.getElementById('heartsDisplay').textContent = '❤️'.repeat(Math.max(0, player.lives)) + '🖤'.repeat(Math.max(0, player.maxLives - player.lives));
+
+    const ammoBar = document.getElementById('ammoBar');
+    ammoBar.innerHTML = '';
+    for (let i = 0; i < player.maxAmmo; i++) {
+        const dot = document.createElement('span');
+        dot.textContent = '🌰';
+        dot.className = i < player.ammo ? 'text-xs sm:text-sm opacity-100 scale-100 transition' : 'text-xs sm:text-sm opacity-25 grayscale transition';
+        ammoBar.appendChild(dot);
+    }
+}
+
+function startGame() {
+    sound.init();
+    score = 0;
+    frameCount = 0;
+    combo = 1;
+    comboTimer = 0;
+    currentBiomeIndex = 0;
+    projectiles = [];
+    obstacles = [];
+    collectibles = [];
+    particles = [];
+    floatingTexts = [];
+    spawnTimer = 45;
+
+    baseSpeed = difficulty === 'easy' ? 5.2 : (difficulty === 'hard' ? 7.8 : 6.4);
+    gameSpeed = baseSpeed;
+
+    player.reset();
+    updateHUD();
+
+    document.getElementById('biomeBadge').textContent = BIOMES[0].name;
+    document.getElementById('comboBadge').classList.add('hidden');
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('touchControls').classList.remove('hidden');
+
+    gameState = 'PLAYING';
+    sound.startBGM();
+}
+
+function triggerGameOver(cause) {
+    gameState = 'GAMEOVER';
+    sound.stopBGM();
+    sound.playGameOver();
+
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('touchControls').classList.add('hidden');
+    document.getElementById('gameOverScreen').classList.remove('hidden');
+
+    const reasons = {
+        sperm_crawler: 'Um Rastejante Veloz te pegou de surpresa! Pule ou dispare um caroço!',
+        sperm_flyer: 'Um Voador Rasante passou na altura da sua cabeça! Abaixe-se com ⬇️!',
+        sperm_boss: 'O Mega Chefe Saltador te atropelou! Ele precisa de 2 tiros de caroço!'
+    };
+    document.getElementById('deathReason').textContent = reasons[cause] || 'Fim da corrida tropical!';
+    document.getElementById('finalScore').textContent = score;
+
+    const newRecordBadge = document.getElementById('newRecordBadge');
+    if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('superJacaHighScore', highScore.toString());
+        newRecordBadge.classList.remove('hidden');
+    } else {
+        newRecordBadge.classList.add('hidden');
+    }
+
+    document.getElementById('finalHighScore').textContent = highScore;
+    document.getElementById('highScoreStart').textContent = highScore;
+}
+
+function resizeCanvas() {
+    const wrapper = document.getElementById('game-wrapper');
+    const rect = wrapper.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    width = canvas.width;
+    height = canvas.height;
+    groundY = height - Math.max(55, height * 0.14);
+
+    if (gameState !== 'PLAYING') {
+        player.y = groundY - player.height;
+    }
+
+    if (clouds.length === 0) {
+        for (let i = 0; i < 6; i++) {
+            clouds.push({
+                x: Math.random() * width,
+                y: 30 + Math.random() * (height * 0.32),
+                w: 70 + Math.random() * 65,
+                h: 24 + Math.random() * 14,
+                speed: 0.4 + Math.random() * 0.6
+            });
+        }
+    }
+}
+
+// Upload de Foto Personalizada para Encaixar no Capuz da Jaca
+document.getElementById('faceUpload').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+            customFaceImage = img;
+            document.getElementById('uploadFeedback').classList.remove('hidden');
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+});
+
+// Botões de Dificuldade
+document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        difficulty = btn.dataset.diff;
+    });
+});
+
+// Botões de Navegação
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+document.getElementById('menuBtn').addEventListener('click', () => {
+    gameState = 'START';
+    document.getElementById('gameOverScreen').classList.add('hidden');
+    document.getElementById('startScreen').classList.remove('hidden');
+});
+
+document.getElementById('muteBtn').addEventListener('click', () => {
+    const isMuted = sound.toggleMute();
+    document.getElementById('muteBtn').textContent = isMuted ? '🔇' : '🔊';
+});
+
+// Controles de Teclado
+window.addEventListener('keydown', (e) => {
+    if (gameState !== 'PLAYING') {
+        if ((e.code === 'Space' || e.code === 'Enter') && gameState === 'START') {
+            startGame();
+        }
+        return;
+    }
+
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        player.jump();
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        player.isDucking = true;
+    } else if (e.code === 'Space' || e.code === 'KeyF' || e.code === 'Enter') {
+        e.preventDefault();
+        player.shoot();
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        player.isDucking = false;
+    }
+});
+
+// Controles Touch na Tela
+const btnJump = document.getElementById('btnJump');
+const btnDuck = document.getElementById('btnDuck');
+const btnShoot = document.getElementById('btnShoot');
+
+btnJump.addEventListener('touchstart', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.jump(); });
+btnJump.addEventListener('mousedown', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.jump(); });
+
+btnDuck.addEventListener('touchstart', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.isDucking = true; });
+btnDuck.addEventListener('touchend', (e) => { e.preventDefault(); player.isDucking = false; });
+btnDuck.addEventListener('mousedown', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.isDucking = true; });
+btnDuck.addEventListener('mouseup', () => { player.isDucking = false; });
+
+btnShoot.addEventListener('touchstart', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.shoot(); });
+btnShoot.addEventListener('mousedown', (e) => { e.preventDefault(); if (gameState === 'PLAYING') player.shoot(); });
+
+// Toque direto no Canvas para pular rapidamente
+canvas.addEventListener('touchstart', (e) => {
+    if (gameState === 'PLAYING') {
+        e.preventDefault();
+        player.jump();
+    }
+});
+
+window.addEventListener('resize', resizeCanvas);
+
+window.onload = function () {
+    document.getElementById('highScoreStart').textContent = highScore;
+    resizeCanvas();
+    gameLoop();
+};
+</script>
+</body>
+</html>
