@@ -2,8 +2,14 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Super Jaca: A Aventura Tropical</title>
+    <meta name="description" content="Jogo de plataforma tropical: pule, quebre tijolos, derrote chefões e junte gomos de jaca. Jogue no celular ou no computador.">
+    <meta name="theme-color" content="#07130d">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta property="og:title" content="Super Jaca: A Aventura Tropical">
+    <meta property="og:description" content="Plataforma tropical com 6 fases, chefões, conquistas e muito mais.">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,6 +75,8 @@
         #startScreen h1 { font-family: 'Press Start 2P', monospace !important; font-size: 1.35rem; line-height: 1.4; animation: titleBounce 2.4s ease-in-out infinite; filter: drop-shadow(3px 3px 0 #052e16); }
         @media (min-width: 640px) { #startScreen h1 { font-size: 1.9rem; } }
         #startScreen h1 span { background: linear-gradient(90deg, #a3e635, #fde047, #fb923c, #a3e635); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: titleShine 3s linear infinite; }
+        #touchControls { padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); -webkit-touch-callout: none; }
+        input[type=range] { height: 6px; }
         @keyframes pulseGlow {
             0%, 100% { box-shadow: 0 0 0 0 rgba(163, 230, 53, 0.45); }
             50% { box-shadow: 0 0 22px 4px rgba(163, 230, 53, 0.22); }
@@ -84,6 +92,8 @@
         <canvas id="gameCanvas"></canvas>
 
         <div id="toast" class="hidden pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl px-4 py-2 text-xs font-bold text-amber-200 text-center max-w-[90vw]"></div>
+
+        <div id="hint" class="hidden pointer-events-none fixed top-36 left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl px-4 py-2 text-xs font-semibold text-lime-100 text-center max-w-[90vw]"></div>
 
         <!-- HUD Superior (visível durante a partida e pausa) -->
         <div id="hudTop" class="hidden pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-col gap-2">
@@ -165,8 +175,11 @@
         </div>
 
         <!-- Controles Touch (Mobile / Tablet) -->
-        <div id="touchControls" class="hidden pointer-events-none fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between sm:hidden">
+        <div id="touchControls" class="hidden pointer-events-none fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between">
             <div class="flex items-center gap-2.5 pointer-events-auto">
+                <div id="joystickZone" class="hidden relative w-32 h-32 rounded-full touch-pad-btn" style="touch-action:none">
+                    <div id="joyKnob" class="absolute w-14 h-14 rounded-full bg-lime-300/40 border border-lime-200/70" style="left:50%;top:50%;margin:-28px 0 0 -28px"></div>
+                </div>
                 <button id="btnLeft" type="button" aria-label="Esquerda" class="touch-pad-btn w-14 h-14 rounded-2xl flex items-center justify-center text-2xl font-bold text-lime-200">
                     ⬅️
                 </button>
@@ -199,7 +212,7 @@
                         <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
                             Super Jaca <span class="text-lime-400">Bros</span>
                         </h1>
-                        <p class="text-xs sm:text-sm text-lime-100/75 mt-1">
+                        <p id="menuDesc" class="text-xs sm:text-sm text-lime-100/75 mt-1">
                             Pegue a <strong class="text-pink-300">Camisinha</strong> p/ ficar <strong class="text-lime-300">GRANDE</strong> e quebrar tijolos; pegue <strong class="text-rose-300">Remédio DST (💊)</strong> p/ liberar os tiros!
                         </p>
                     </div>
@@ -284,7 +297,58 @@
                     <button id="startGame2Btn" type="button" class="arcade-btn w-full sm:w-auto px-5 py-3 rounded-2xl bg-slate-800/90 border border-white/15 text-white font-display font-bold text-sm">
                         👥 2 JOGADORES
                     </button>
+                    <button id="openSettingsBtn" type="button" class="arcade-btn w-full sm:w-auto px-4 py-3 rounded-2xl bg-slate-800/90 border border-white/15 text-white font-display font-bold text-sm">
+                        ⚙️ Configurações
+                    </button>
                 </div>
+            </div>
+        </div>
+
+        <!-- Configurações -->
+        <div id="settingsScreen" class="hidden absolute inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm overflow-y-auto">
+            <div class="glass-panel w-full max-w-sm rounded-3xl p-5 shadow-2xl my-auto">
+                <h2 class="font-display text-xl font-bold text-white text-center mb-4">⚙️ Configurações</h2>
+                <div class="space-y-3 text-xs text-lime-100/90">
+                    <label class="block">
+                        <div class="flex justify-between mb-1"><span>🎵 Música</span><span id="musicVal"></span></div>
+                        <input id="setMusic" type="range" min="0" max="100" class="w-full accent-lime-400">
+                    </label>
+                    <label class="block">
+                        <div class="flex justify-between mb-1"><span>🔊 Efeitos sonoros</span><span id="sfxVal"></span></div>
+                        <input id="setSfx" type="range" min="0" max="100" class="w-full accent-lime-400">
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="setMute" type="button"></button>
+                        <button id="setShake" type="button"></button>
+                        <button id="setVibrate" type="button"></button>
+                        <button id="setHints" type="button"></button>
+                        <button id="setFamily" type="button"></button>
+                    </div>
+                    <label class="flex items-center justify-between gap-3">
+                        <span>🎮 Controles de toque</span>
+                        <select id="setTouch" class="bg-slate-800 text-white rounded-lg px-2 py-1 text-xs border border-white/15">
+                            <option value="auto">Automático</option>
+                            <option value="on">Sempre mostrar</option>
+                            <option value="off">Esconder</option>
+                        </select>
+                    </label>
+                    <label class="flex items-center justify-between gap-3">
+                        <span>🕹️ Estilo do controle</span>
+                        <select id="setTouchStyle" class="bg-slate-800 text-white rounded-lg px-2 py-1 text-xs border border-white/15">
+                            <option value="buttons">Botões ⬅️➡️</option>
+                            <option value="joystick">Joystick virtual</option>
+                        </select>
+                    </label>
+                    <label class="flex items-center justify-between gap-3">
+                        <span>⚖️ Dificuldade</span>
+                        <select id="setDiff" class="bg-slate-800 text-white rounded-lg px-2 py-1 text-xs border border-white/15">
+                            <option value="normal">Normal (3 vidas)</option>
+                            <option value="easy">Fácil (5 vidas, tempo lento)</option>
+                        </select>
+                    </label>
+                    <p class="text-[10px] text-lime-100/60">A dificuldade vale a partir do próximo jogo.</p>
+                </div>
+                <button id="closeSettingsBtn" type="button" class="arcade-btn mt-4 w-full py-3 rounded-2xl bg-gradient-to-r from-lime-400 to-emerald-400 text-slate-950 font-display font-bold text-base">Fechar</button>
             </div>
         </div>
 
@@ -300,6 +364,9 @@
                     </button>
                     <button id="restartFromPauseBtn" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white font-semibold text-sm">
                         Reiniciar Fase
+                    </button>
+                    <button id="openSettingsFromPause" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-white font-semibold text-sm">
+                        ⚙️ Configurações
                     </button>
                     <button id="menuFromPauseBtn" type="button" class="arcade-btn w-full py-2.5 rounded-2xl bg-transparent hover:bg-white/5 border border-white/10 text-lime-200/80 font-semibold text-sm">
                         Voltar ao Menu
@@ -380,7 +447,7 @@
                     if (endFreq) {
                         osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
                     }
-                    gain.gain.setValueAtTime(gainVal, now);
+                    gain.gain.setValueAtTime(Math.max(0.0001, gainVal * (this.bus === 'music' ? settings.music : settings.sfx)), now);
                     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
                     osc.connect(gain);
                     gain.connect(this.ctx.destination);
@@ -400,6 +467,7 @@
                     const hurry = (!bonus && timeLeft > 0 && timeLeft <= 100) || starTimer > 0;
                     if (!this.muted && gameState === 'playing' && deathTimer <= 0 && stageClearTimer <= 0) {
                         this.ensureCtx();
+                        this.bus = 'music';
                         const i = this.bgmStep % tr.mel.length;
                         const k = (hurry ? 1.25 : 1) * (!bonus && currentStageIndex >= 3 ? 1.1225 : 1);
                         const m = tr.mel[i], b = tr.bass[i % tr.bass.length], d = tr.drum[i % tr.drum.length];
@@ -407,6 +475,7 @@
                         if (b > 0 && i % 2 === 0) this.playTone(b * k, b * k, 0.22, 'sine', 0.055);
                         if (d) this.playNoise(d === 2 ? 0.09 : 0.04, d === 2 ? 0.05 : 0.025);
                         this.bgmStep++;
+                        this.bus = 'sfx';
                     }
                     this.bgmTimer = setTimeout(tick, tr.ms * (hurry ? 0.78 : 1));
                 };
@@ -433,7 +502,7 @@
                     const srcNode = this.ctx.createBufferSource();
                     srcNode.buffer = buf;
                     const g = this.ctx.createGain();
-                    g.gain.value = gainVal;
+                    g.gain.value = gainVal * (this.bus === 'music' ? settings.music : settings.sfx);
                     srcNode.connect(g);
                     g.connect(this.ctx.destination);
                     srcNode.start();
@@ -462,6 +531,13 @@
             playDeath() { this.seq([523.25, 493.88, 466.16, 440, 392, 349.23, 329.63, 261.63], 120, 'triangle', 0.09, 0.2); }
             playFirework() { this.playTone(1200, 200, 0.2, 'sawtooth', 0.04); this.playNoise(0.15, 0.05); }
             playKick() { this.playTone(260, 520, 0.08, 'square', 0.08); this.playNoise(0.04, 0.05); }
+            playBrickBreak() {
+                // estalo seco de tijolo se quebrando: rajada de ruído + baque grave + "crack" descendente
+                this.playNoise(0.22, 0.13);
+                this.playTone(190, 55, 0.14, 'sine', 0.12);
+                this.playTone(620, 80, 0.09, 'square', 0.05);
+                setTimeout(() => this.playNoise(0.1, 0.07), 45);
+            }
             playAchievement() { this.seq([880, 1108.73, 1318.51, 1760], 80, 'sine', 0.1, 0.2); }
 
             speak(text) {
@@ -470,6 +546,205 @@
         }
 
         const sound = new SoundEngine();
+
+        // =========================================================================
+        // CONFIGURAÇÕES, PAUSA AUTOMÁTICA E DICAS
+        // =========================================================================
+        const SETTINGS_KEY = 'super_jaca_settings_v1';
+        const settings = { music: 0.8, sfx: 0.9, muted: false, shake: true, vibrate: true, tutorial: true, touch: 'auto', touchStyle: 'buttons', family: false, difficulty: 'normal', hints: {} };
+        try {
+            const rawS = localStorage.getItem(SETTINGS_KEY);
+            if (rawS) Object.assign(settings, JSON.parse(rawS));
+        } catch (err) {}
+        if (!settings.hints || typeof settings.hints !== 'object') settings.hints = {};
+        sound.muted = !!settings.muted;
+        let settingsOpen = false, touchSeen = false, hintTimer = null, menuDescOrig = null;
+
+        function fam(s) {
+            if (!settings.family || typeof s !== 'string') return s;
+            return s.replace(/Tira que eu vou cagar/g, 'Que fome de jaca!').replace(/Aii Gabe/g, 'Ai ai ai!')
+                .replace(/CAMISINHA/g, 'CASCA MÁGICA').replace(/Camisinha/g, 'Casca Mágica')
+                .replace(/REMÉDIO DST/g, 'SEMENTE MÁGICA').replace(/Remédio DST/g, 'Semente Mágica')
+                .replace(/💊/g, '🌰').replace(/💩/g, '🍈').replace(/DST/g, 'SEMENTE')
+                .replace(/ESPERMATOZOIDE/g, 'BICHÃO').replace(/Espermatozoide/g, 'Bichão').replace(/espermatozoide/g, 'bichinho');
+        }
+
+        function saveSettings() {
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (err) {}
+        }
+
+        function vibrate(ms) {
+            if (settings.vibrate && navigator.vibrate) { try { navigator.vibrate(ms); } catch (err) {} }
+        }
+
+        function isTouchUI() {
+            if (settings.touch === 'on') return true;
+            if (settings.touch === 'off') return false;
+            return touchSeen || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        }
+
+        function applyTouchStyle() {
+            const joy = settings.touchStyle === 'joystick';
+            for (const id of ['btnLeft', 'btnRight', 'btnDown']) {
+                const b = document.getElementById(id);
+                if (b) b.classList.toggle('hidden', joy);
+            }
+            const z = document.getElementById('joystickZone');
+            if (z) z.classList.toggle('hidden', !joy);
+        }
+
+        let joyId = null;
+        function joyUpdate(e) {
+            const zone = document.getElementById('joystickZone');
+            const r = zone.getBoundingClientRect();
+            let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+            const d = Math.hypot(dx, dy), max = 40;
+            if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+            document.getElementById('joyKnob').style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+            keys.left = dx < -14; keys.right = dx > 14; keys.down = dy > 24;
+        }
+        function joyEnd() {
+            joyId = null;
+            const k = document.getElementById('joyKnob');
+            if (k) k.style.transform = '';
+            keys.left = keys.right = keys.down = false;
+        }
+
+        function updateTouchControls() {
+            applyTouchStyle();
+            const el = document.getElementById('touchControls');
+            if (!el) return;
+            el.classList.toggle('hidden', !(isTouchUI() && (gameState === 'playing' || gameState === 'paused')));
+        }
+
+        function hint(id, text) {
+            if (!settings.tutorial || settings.hints[id]) return;
+            settings.hints[id] = true;
+            saveSettings();
+            const el = document.getElementById('hint');
+            el.textContent = text;
+            el.classList.remove('hidden');
+            clearTimeout(hintTimer);
+            hintTimer = setTimeout(() => el.classList.add('hidden'), 5500);
+        }
+
+        function tutorialTick() {
+            if (!settings.tutorial || bonus) return;
+            if (settings.hints.move && settings.hints.block && settings.hints.pipe) return;
+            if (currentStageIndex === 0) {
+                if (player.x > 120) hint('move', isTouchUI()
+                    ? 'Use ⬅️➡️ para andar e PULAR para pular. Segure PULAR para ir mais alto!'
+                    : 'A/D ou ⬅️➡️ andam • W/⬆️ pula (segure para pular mais alto) • Shift corre');
+                if (player.x > 330) hint('block', 'Bata nos blocos "?" por baixo para pegar itens!');
+            }
+            for (const p of pipes) {
+                if (p.bonus && !p.used && Math.abs(player.x - p.x) < 140) { hint('pipe', 'Fique em cima do cano e aperte ⬇️ para entrar!'); break; }
+            }
+        }
+
+        function openSettings() {
+            settingsOpen = true;
+            refreshSettingsUI();
+            document.getElementById('settingsScreen').classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            settingsOpen = false;
+            document.getElementById('settingsScreen').classList.add('hidden');
+            saveSettings();
+            updateTouchControls();
+        }
+
+        function refreshSettingsUI() {
+            document.getElementById('setMusic').value = Math.round(settings.music * 100);
+            document.getElementById('setSfx').value = Math.round(settings.sfx * 100);
+            document.getElementById('musicVal').textContent = Math.round(settings.music * 100) + '%';
+            document.getElementById('sfxVal').textContent = Math.round(settings.sfx * 100) + '%';
+            const setBtn = (id, on, label) => {
+                const b = document.getElementById(id);
+                b.textContent = label + ': ' + (on ? 'ligado' : 'desligado');
+                b.className = 'arcade-btn py-2 px-2 rounded-xl border text-xs font-semibold ' + (on ? 'bg-lime-400/20 border-lime-300 text-lime-100' : 'bg-slate-900/70 border-white/10 text-slate-300');
+            };
+            setBtn('setMute', !settings.muted, '🔊 Som');
+            setBtn('setShake', settings.shake, '📳 Tremor');
+            setBtn('setVibrate', settings.vibrate, '📱 Vibração');
+            setBtn('setHints', settings.tutorial, '💡 Dicas');
+            setBtn('setFamily', settings.family, '👨‍👩‍👧 Modo família');
+            const md = document.getElementById('menuDesc');
+            if (md) {
+                if (menuDescOrig === null) menuDescOrig = md.innerHTML;
+                md.innerHTML = settings.family
+                    ? 'Pegue a <strong class="text-pink-300">Casca Mágica</strong> p/ ficar <strong class="text-lime-300">GRANDE</strong> e quebrar tijolos; pegue a <strong class="text-rose-300">Semente Mágica (🌰)</strong> p/ liberar os tiros!'
+                    : menuDescOrig;
+            }
+            const al = document.getElementById('ammoLabel');
+            if (al) al.textContent = settings.family ? '🌰 Semente:' : '💊 DST:';
+            document.getElementById('setTouchStyle').value = settings.touchStyle;
+            document.getElementById('setTouch').value = settings.touch;
+            document.getElementById('setDiff').value = settings.difficulty;
+            const mb = document.getElementById('muteBtn');
+            if (mb) mb.textContent = sound.muted ? '🔇' : '🔊';
+        }
+
+        function bindSettingsUI() {
+            const $ = (id) => document.getElementById(id);
+            $('setMusic').addEventListener('input', (e) => { settings.music = e.target.value / 100; refreshSettingsUI(); });
+            $('setMusic').addEventListener('change', saveSettings);
+            $('setSfx').addEventListener('input', (e) => { settings.sfx = e.target.value / 100; refreshSettingsUI(); });
+            $('setSfx').addEventListener('change', () => { saveSettings(); sound.playCoin(); });
+            $('setMute').addEventListener('click', () => {
+                sound.muted = !sound.muted;
+                settings.muted = sound.muted;
+                saveSettings();
+                refreshSettingsUI();
+                if (!sound.muted && gameState === 'playing') sound.startBGM();
+            });
+            $('setShake').addEventListener('click', () => { settings.shake = !settings.shake; saveSettings(); refreshSettingsUI(); });
+            $('setVibrate').addEventListener('click', () => { settings.vibrate = !settings.vibrate; saveSettings(); refreshSettingsUI(); vibrate(60); });
+            $('setFamily').addEventListener('click', () => {
+                settings.family = !settings.family;
+                saveSettings(); refreshSettingsUI(); updateHUD(); renderRecords();
+            });
+            $('setTouchStyle').addEventListener('change', (e) => { settings.touchStyle = e.target.value; saveSettings(); applyTouchStyle(); });
+            $('setHints').addEventListener('click', () => { settings.tutorial = !settings.tutorial; if (settings.tutorial) settings.hints = {}; saveSettings(); refreshSettingsUI(); });
+            $('setTouch').addEventListener('change', (e) => { settings.touch = e.target.value; saveSettings(); updateTouchControls(); });
+            $('setDiff').addEventListener('change', (e) => { settings.difficulty = e.target.value; saveSettings(); });
+            $('closeSettingsBtn').addEventListener('click', closeSettings);
+            $('openSettingsBtn').addEventListener('click', openSettings);
+            $('openSettingsFromPause').addEventListener('click', openSettings);
+        }
+
+        function autoPause() {
+            if (gameState === 'playing') togglePause();
+            for (const k in keys) keys[k] = false;
+            joyEnd();
+            if (sound.ctx && sound.ctx.state === 'running') sound.ctx.suspend().catch(() => {});
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) autoPause();
+            else if (sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume().catch(() => {});
+        });
+        window.addEventListener('blur', autoPause);
+        window.addEventListener('pagehide', autoPause);
+        window.addEventListener('touchstart', () => {
+            if (!touchSeen) { touchSeen = true; updateTouchControls(); }
+        }, { passive: true });
+        (function bindJoystick() {
+            const zone = document.getElementById('joystickZone');
+            zone.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                joyId = e.pointerId;
+                try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+                joyUpdate(e);
+            });
+            zone.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyUpdate(e); });
+            for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+                zone.addEventListener(ev, (e) => { if (e.pointerId === joyId) joyEnd(); });
+            }
+        })();
+        document.addEventListener('contextmenu', (e) => {
+            if (e.target.closest && e.target.closest('#touchControls')) e.preventDefault();
+        });
         const TRACKS = [
             { ms: 175, wave: 'triangle', gain: 0.045, drum: [2,0,0,0,1,0,0,0],
               mel: [523.25,0,659.25,783.99,1046.50,0,783.99,659.25, 587.33,0,698.46,880,987.77,0,880,698.46, 523.25,659.25,783.99,880,783.99,659.25,587.33,659.25, 523.25,0,392,0,523.25,0,0,0],
@@ -600,9 +875,9 @@
             }).join('');
             document.getElementById('achPanel').innerHTML = ACHIEVEMENTS.map((a) => {
                 const got = saveData.achievements.includes(a.id);
-                return '<span title="' + a.desc + '" class="px-1.5 py-0.5 rounded-lg text-[10px] font-semibold border ' +
+                return '<span title="' + fam(a.desc) + '" class="px-1.5 py-0.5 rounded-lg text-[10px] font-semibold border ' +
                     (got ? 'bg-amber-400/20 border-amber-300/50 text-amber-200' : 'bg-slate-800/70 border-white/10 text-slate-400') + '">' +
-                    (got ? '✔ ' + a.name : '🔒 ' + a.desc) + '</span>';
+                    (got ? '✔ ' + a.name : '🔒 ' + fam(a.desc)) + '</span>';
             }).join('');
             document.getElementById('achCount').textContent = '(' + saveData.achievements.length + '/' + ACHIEVEMENTS.length + ')';
         }
@@ -695,7 +970,7 @@
               gaps: [{ start: 600, width: 100 }, { start: 1200, width: 106 }, { start: 1900, width: 106 }, { start: 2600, width: 110 }, { start: 3300, width: 100 }] }
         );
         let starTimer = 0, mapAnim = null, titleT = 0;
-        let twoPlayer = false, turn = 0, slots = [], bossShots = [], rushAfter = null;
+        let twoPlayer = false, turn = 0, slots = [], bossShots = [], rushAfter = null, debris = [];
         const RUSH_STAGE = { id: 'rush', skyTop: '#fbbf24', skyBottom: '#fed7aa', hillFar: '#fcd34d', hillNear: '#f59e0b', groundTop: '#fde047', groundDirt: '#b45309' };
         let stageStartScore = 0, stageFrames = 0, damageTaken = false;
         let checkpoint = null, platforms = [], fireBars = [], plants = [], boss = null;
@@ -769,7 +1044,7 @@
             return true;
         }
         function pollGamepad() {
-            if (!navigator.getGamepads) return;
+            if (!navigator.getGamepads || settingsOpen) return;
             const gp = Array.from(navigator.getGamepads()).find((p) => p && p.connected);
             if (!gp) return;
             const b = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
@@ -985,7 +1260,7 @@
 
         function buildStage(stageIdx, keepProgress = false) {
             currentStageIndex = stageIdx;
-            bonus = null; pipeAnim = null; platforms = []; fireBars = []; plants = []; boss = null; bossShots = [];
+            bonus = null; pipeAnim = null; platforms = []; fireBars = []; plants = []; boss = null; bossShots = []; debris = [];
             const stage = STAGES[stageIdx];
             groundSegments = buildGroundSegments(stage);
 
@@ -1124,6 +1399,7 @@
         // FÍSICA, COMBATE, ITENS E PONTUAÇÃO
         // =========================================================================
         function triggerSpeech(text, duration = 120) {
+            text = fam(text);
             speechBubbleText = text;
             speechBubbleTimer = duration;
         }
@@ -1152,6 +1428,7 @@
             boss.hp -= n;
             boss.inv = 50;
             sound.playBossHit();
+            vibrate(60);
             hitStop = 5; screenShake = 10;
             addScore(200);
             spawnParticles(boss.x + boss.w / 2, boss.y + boss.h / 2, '#fde047', 16);
@@ -1275,7 +1552,7 @@
             buildStage(to, false);
             gameState = 'playing';
             document.getElementById('hudTop').classList.remove('hidden');
-            document.getElementById('touchControls').classList.remove('hidden');
+            updateTouchControls();
             sound.startBGM();
         }
 
@@ -1381,6 +1658,7 @@
             projectiles.length = 0;
             triggerSpeech('Aii Gabe', 100);
             sound.playDeath();
+            vibrate(200);
         }
 
         function swapTurn() {
@@ -1407,6 +1685,7 @@
         }
 
         function addFloatingText(x, y, text, color = '#ffffff') {
+            text = fam(text);
             floatingTexts.push({
                 x,
                 y,
@@ -1438,9 +1717,12 @@
             if (idx === -1) return false;
             blocks.splice(idx, 1);
             addScore(45);
-            sound.playStomp();
+            sound.playBrickBreak();
             screenShake = 6;
             spawnParticles(block.x + block.w / 2, block.y + block.h / 2, '#b45309', 16);
+            for (const [fx, fy] of [[-1, -9], [1, -9], [-1.9, -6], [1.9, -6]]) {
+                debris.push({ x: block.x + block.w / 2, y: block.y + block.h / 2, vx: fx * 1.5, vy: fy * 0.9, rot: 0, vr: fx * 0.18, life: 80 });
+            }
             addFloatingText(block.x + block.w / 2, block.y - 12, '💥 QUEBROU! +45', '#fbbf24');
             return true;
         }
@@ -1498,6 +1780,7 @@
                     spawnParticles(block.x + block.w / 2, block.y, '#ffbe0b', 10);
                     addFloatingText(block.x + block.w / 2, block.y - 22, '+50 🍈', '#ffbe0b');
                     addCoin();
+                    debris.push({ kind: 'coin', x: block.x + block.w / 2, y: block.y - 6, vx: 0, vy: -9, rot: 0, vr: 0.5, life: 38 });
                 } else {
                     sound.playPowerupSpawn();
                     items.push({
@@ -1567,6 +1850,7 @@
             sound.speak('Aii Gabe');
             sound.playHit();
             screenShake = 13;
+            vibrate(80);
 
             // Se estiver grande (após pegar camisinha), volta a ficar pequeno primeiro
             if (player.isBig) {
@@ -1590,6 +1874,7 @@
         function updatePlaying() {
             const stage = bonus ? { length: bonus.len } : STAGES[currentStageIndex];
             player.animTime += 0.16;
+            const wasGrounded = player.grounded, preVy = player.vy;
             if (hitStop > 0) { hitStop--; return; }
             if (bonus && bonus.rush) {
                 bonus.time--;
@@ -1609,7 +1894,8 @@
                 return;
             }
             if (stageClearTimer <= 0) stageFrames++;
-            if (stageClearTimer <= 0 && !(bonus && bonus.rush) && ++timeTick >= 40) {
+            tutorialTick();
+            if (stageClearTimer <= 0 && !(bonus && bonus.rush) && ++timeTick >= (settings.difficulty === 'easy' ? 80 : 40)) {
                 timeTick = 0;
                 timeLeft--;
                 if (timeLeft <= 0) { timeLeft = 0; killPlayer('O tempo acabou!'); return; }
@@ -1699,7 +1985,7 @@
             player.isDucking = Boolean(keys.down && player.grounded);
             const moveSpeed = player.isDucking ? player.speed * 0.45 : player.speed;
 
-            const wantRun = keys.run || ('ontouchstart' in window);
+            const wantRun = keys.run || isTouchUI();
             const maxV = moveSpeed * (wantRun ? 1.4 : 0.95);
             const accel = player.grounded ? 0.22 : 0.14;
             if (keys.left && !keys.right) {
@@ -1821,6 +2107,8 @@
                     }
                 }
             }
+
+            if (player.grounded && !wasGrounded && preVy > 4) spawnParticles(player.x + player.w / 2, player.y + player.h, '#e7d3a3', 7);
 
             // Queda no buraco
             if (player.y > groundY + 120) {
@@ -2243,6 +2531,12 @@
                 }
             }
 
+            for (let i = debris.length - 1; i >= 0; i--) {
+                const d = debris[i];
+                d.x += d.vx; d.y += d.vy; d.vy += 0.45; d.rot += d.vr;
+                if (--d.life <= 0 || d.y > groundY + 200) debris.splice(i, 1);
+            }
+
             // Partículas e textos flutuantes
             for (let i = particles.length - 1; i >= 0; i--) {
                 const pt = particles[i];
@@ -2570,7 +2864,7 @@
             ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 9;
             const w1 = Math.sin(boss.phase * 1.4) * 12, w2 = Math.cos(boss.phase * 1.4) * 14;
             ctx.beginPath(); ctx.moveTo(hx - f * 34, hy);
-            ctx.quadraticCurveTo(hx - f * 60, hy + w1, hx - f * 88, hy + w2); ctx.stroke();
+            if (!settings.family) { ctx.quadraticCurveTo(hx - f * 60, hy + w1, hx - f * 88, hy + w2); ctx.stroke(); }
             ctx.fillStyle = boss.kind === 'queen' ? '#fce7f3' : '#ffffff'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3.5;
             ctx.beginPath(); ctx.ellipse(hx, hy, 42, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = boss.hp <= boss.maxHp * 0.4 ? '#dc2626' : '#ef4444';
@@ -2596,7 +2890,7 @@
             ctx.fillStyle = '#7f1d1d'; ctx.fillRect(x, y, w, 12);
             ctx.fillStyle = '#ef4444'; ctx.fillRect(x, y, w * (boss.hp / boss.maxHp), 12);
             ctx.fillStyle = '#ffffff'; ctx.font = "8px 'Press Start 2P', monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(boss.kind === 'queen' ? 'RAINHA ESPERMATOZOIDE' : 'REI ESPERMATOZOIDE', x + w / 2, y + 6.5);
+            ctx.fillText(fam(boss.kind === 'queen' ? 'RAINHA ESPERMATOZOIDE' : 'REI ESPERMATOZOIDE'), x + w / 2, y + 6.5);
         }
 
         function drawFlagpole() {
@@ -2653,6 +2947,26 @@
                     ctx.beginPath();
                     ctx.ellipse(-2, -2, 4.5, 2.5, -0.25, 0, Math.PI * 2);
                     ctx.fill();
+                    ctx.restore();
+                } else if (it.type === 'condom' && settings.family) {
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+                    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#f9a8d4'; ctx.strokeStyle = '#500724'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(10, -10); ctx.lineTo(10, 2); ctx.quadraticCurveTo(10, 11, 0, 14); ctx.quadraticCurveTo(-10, 11, -10, 2); ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#fff1f2'; ctx.fillRect(-2, -6, 4, 14); ctx.fillRect(-6, -2, 12, 4);
+                    ctx.restore();
+                } else if (it.type === 'dst_med' && settings.family) {
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.fillStyle = 'rgba(251, 113, 133, 0.35)';
+                    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#a16207'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.ellipse(0, 2, 8, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath(); ctx.ellipse(0, -5, 9, 5, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
                     ctx.restore();
                 } else if (it.type === 'condom') {
                     // Camisinha (faz o Super Jaca ficar GRANDE)
@@ -2752,6 +3066,32 @@
                     continue;
                 }
 
+                if (settings.family) {
+                    const f2 = en.dir >= 0 ? 1 : -1;
+                    const bx = ex + en.w / 2, by = en.y + en.h * 0.52;
+                    const col = ({ hopper: '#86efac', armored: '#94a3b8', flyer: '#fcd34d' })[en.kind] || '#fb7185';
+                    const step = Math.sin(en.phase * 1.6) * 3;
+                    ctx.save();
+                    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                    if (en.kind === 'flyer') {
+                        const fl = Math.abs(Math.sin(en.phase * 4)) * 6;
+                        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                        ctx.beginPath(); ctx.ellipse(bx - 8, by - 12, 7, 3 + fl, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                        ctx.beginPath(); ctx.ellipse(bx + 8, by - 12, 7, 3 + fl, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    }
+                    ctx.fillStyle = '#1f2937';
+                    ctx.fillRect(bx - 11 + step, en.y + en.h - 5, 8, 5); ctx.fillRect(bx + 3 - step, en.y + en.h - 5, 8, 5);
+                    ctx.fillStyle = col;
+                    ctx.beginPath(); ctx.ellipse(bx, by, 15, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    if (en.kind === 'armored') { ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.arc(bx, by - 1, 13, Math.PI, 0); ctx.fill(); ctx.stroke(); }
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath(); ctx.arc(bx - 5, by - 2, 4, 0, Math.PI * 2); ctx.arc(bx + 5, by - 2, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath(); ctx.arc(bx - 5 + f2 * 1.5, by - 2, 1.8, 0, Math.PI * 2); ctx.arc(bx + 5 + f2 * 1.5, by - 2, 1.8, 0, Math.PI * 2); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(bx - 9, by - 8); ctx.lineTo(bx - 2, by - 6); ctx.moveTo(bx + 9, by - 8); ctx.lineTo(bx + 2, by - 6); ctx.stroke();
+                    ctx.restore();
+                    continue;
+                }
                 const facing = en.dir >= 0 ? 1 : -1;
                 const headX = facing < 0 ? ex + en.w * 0.34 : ex + en.w * 0.66;
                 const headY = en.y + en.h * 0.52;
@@ -3238,6 +3578,20 @@
         }
 
         function drawEffects() {
+            for (const d of debris) {
+                ctx.save();
+                ctx.translate(d.x - cameraX, d.y);
+                if (d.kind === 'coin') {
+                    ctx.scale(Math.abs(Math.cos(d.rot)) + 0.1, 1);
+                    ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#854d0e'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.ellipse(0, 0, 8, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                } else {
+                    ctx.rotate(d.rot);
+                    ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.5;
+                    ctx.fillRect(-6, -4.5, 12, 9); ctx.strokeRect(-6, -4.5, 12, 9);
+                }
+                ctx.restore();
+            }
             for (const pt of particles) {
                 const px = pt.x - cameraX;
                 ctx.fillStyle = pt.color;
@@ -3267,7 +3621,7 @@
             const stage = bonus ? (bonus.rush ? RUSH_STAGE : BONUS_STAGE) : (STAGES[currentStageIndex] || STAGES[0]);
 
             ctx.save();
-            if (screenShake > 0) {
+            if (screenShake > 0 && settings.shake) {
                 const sx = (Math.random() - 0.5) * screenShake;
                 const sy = (Math.random() - 0.5) * screenShake;
                 ctx.translate(sx, sy);
@@ -3326,13 +3680,13 @@
                 ammoEl.appendChild(badge);
             } else if (player.ammo <= 0) {
                 const locked = document.createElement('span');
-                locked.textContent = 'Pegue 💊';
+                locked.textContent = fam('Pegue 💊');
                 locked.className = 'text-[11px] text-rose-200/80 font-semibold';
                 ammoEl.appendChild(locked);
             } else {
                 for (let i = 0; i < player.ammo; i++) {
                     const pill = document.createElement('span');
-                    pill.textContent = '💊';
+                    pill.textContent = fam('💊');
                     pill.className = 'text-xs';
                     ammoEl.appendChild(pill);
                 }
@@ -3426,13 +3780,13 @@
             document.getElementById('endScreen').classList.add('hidden');
             document.getElementById('pauseScreen').classList.add('hidden');
             document.getElementById('hudTop').classList.remove('hidden');
-            document.getElementById('touchControls').classList.remove('hidden');
+            updateTouchControls();
 
-            player.lives = 3;
+            player.lives = settings.difficulty === 'easy' ? 5 : 3;
             player.maxLives = 99;
             checkpoint = null;
             turn = 0;
-            slots = twoPlayer ? [{ lives: 3, score: 0, coins: 0, stage: 0, cp: null }, { lives: 3, score: 0, coins: 0, stage: 0, cp: null }] : [];
+            slots = twoPlayer ? [{ lives: (settings.difficulty === 'easy' ? 5 : 3), score: 0, coins: 0, stage: 0, cp: null }, { lives: (settings.difficulty === 'easy' ? 5 : 3), score: 0, coins: 0, stage: 0, cp: null }] : [];
             player.resetFull();
             buildStage(0, false);
             showMap(-1, 0);
@@ -3461,7 +3815,7 @@
 
             document.getElementById('endIcon').textContent = victory ? '🏆' : '🍈';
             document.getElementById('endTitle').textContent = victory ? 'Vitória Tropical!' : 'Fim de Jogo!';
-            document.getElementById('endReason').textContent = reasonText;
+            document.getElementById('endReason').textContent = fam(reasonText);
             document.getElementById('endScore').textContent = score.toLocaleString('pt-BR');
             document.getElementById('endBest').textContent = saveData.bestScore.toLocaleString('pt-BR');
             document.getElementById('endBank').textContent = saveData.bankPoints.toLocaleString('pt-BR');
@@ -3495,6 +3849,9 @@
         document.getElementById('muteBtn').addEventListener('click', () => {
             sound.muted = !sound.muted;
             document.getElementById('muteBtn').textContent = sound.muted ? '🔇' : '🔊';
+            settings.muted = sound.muted;
+            saveSettings();
+            refreshSettingsUI();
             if (!sound.muted && gameState === 'playing') {
                 sound.startBGM();
             }
@@ -3534,6 +3891,7 @@
 
         // Controles de teclado
         window.addEventListener('keydown', (e) => {
+            if (settingsOpen) { if (e.code === 'Escape') closeSettings(); return; }
             if (gameState === 'map') {
                 if (['Space', 'Enter', 'KeyF', 'ArrowUp', 'KeyW'].includes(e.code)) { e.preventDefault(); continueFromMap(); }
                 return;
@@ -3625,6 +3983,8 @@
         buildStage(0, false);
         updateSkinSelectorUI();
         updateHUD();
+        bindSettingsUI();
+        refreshSettingsUI();
         requestAnimationFrame(loop);
     </script>
 </body>
