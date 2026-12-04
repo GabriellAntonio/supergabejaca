@@ -77,6 +77,9 @@
         #startScreen h1 span { background: linear-gradient(90deg, #a3e635, #fde047, #fb923c, #a3e635); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: titleShine 3s linear infinite; }
         #touchControls { padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); -webkit-touch-callout: none; }
         input[type=range] { height: 6px; }
+        @keyframes xmasBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .3; transform: scale(.75); } }
+        #xmasLights { border-top: 2px solid #14532d; height: 12px; }
+        #xmasLights span { width: 8px; height: 8px; border-radius: 50%; margin-top: 2px; animation: xmasBlink 1.2s infinite; }
         @keyframes pulseGlow {
             0%, 100% { box-shadow: 0 0 0 0 rgba(163, 230, 53, 0.45); }
             50% { box-shadow: 0 0 22px 4px rgba(163, 230, 53, 0.22); }
@@ -94,6 +97,8 @@
         <div id="toast" class="hidden pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl px-4 py-2 text-xs font-bold text-amber-200 text-center max-w-[90vw]"></div>
 
         <div id="hint" class="hidden pointer-events-none fixed top-36 left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl px-4 py-2 text-xs font-semibold text-lime-100 text-center max-w-[90vw]"></div>
+
+        <div id="xmasLights" class="hidden pointer-events-none fixed top-0 left-0 right-0 z-40 flex justify-around overflow-hidden"></div>
 
         <!-- HUD Superior (visível durante a partida e pausa) -->
         <div id="hudTop" class="hidden pointer-events-none absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-4 flex flex-col gap-2">
@@ -207,7 +212,7 @@
                     <div>
                         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-lime-400/15 border border-lime-300/30 text-lime-300 text-xs font-bold mb-2">
                             <span>🍈</span>
-                            <span>PLATAFORMA TROPICAL • MUNDOS 1-1 A 2-3</span>
+                            <span id="menuBadge">PLATAFORMA TROPICAL • MUNDOS 1-1 A 2-3</span>
                         </div>
                         <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
                             Super Jaca <span class="text-lime-400">Bros</span>
@@ -268,6 +273,14 @@
                                 <div id="skinNeonStatus" class="text-[11px] text-amber-300 font-medium">🔒 8 conquistas</div>
                             </div>
                         </button>
+
+                        <button id="skinNoelBtn" type="button" class="arcade-btn text-left p-3 rounded-2xl border transition flex items-center gap-3 bg-slate-900/65 border-white/10">
+                            <span class="text-2xl">🎅</span>
+                            <div class="min-w-0">
+                                <div class="font-bold text-sm text-white truncate">Jaca Noel</div>
+                                <div id="skinNoelStatus" class="text-[11px] text-amber-300 font-medium">🔒 Fase no modo Natal</div>
+                            </div>
+                        </button>
                     </div>
                 </div>
 
@@ -323,6 +336,7 @@
                         <button id="setVibrate" type="button"></button>
                         <button id="setHints" type="button"></button>
                         <button id="setFamily" type="button"></button>
+                        <button id="setXmas" type="button"></button>
                     </div>
                     <label class="flex items-center justify-between gap-3">
                         <span>🎮 Controles de toque</span>
@@ -463,7 +477,8 @@
                 this.bgmPlaying = true;
                 const tick = () => {
                     if (!this.bgmPlaying) return;
-                    const tr = TRACKS[bonus ? 3 : currentStageIndex % 3];
+                    const xm = settings.xmas && !bonus;
+                    const tr = xm ? XMAS_TRACKS[currentStageIndex % 3] : TRACKS[bonus ? 3 : currentStageIndex % 3];
                     const hurry = (!bonus && timeLeft > 0 && timeLeft <= 100) || starTimer > 0;
                     if (!this.muted && gameState === 'playing' && deathTimer <= 0 && stageClearTimer <= 0) {
                         this.ensureCtx();
@@ -472,6 +487,7 @@
                         const k = (hurry ? 1.25 : 1) * (!bonus && currentStageIndex >= 3 ? 1.1225 : 1);
                         const m = tr.mel[i], b = tr.bass[i % tr.bass.length], d = tr.drum[i % tr.drum.length];
                         if (m > 0) this.playTone(m * k, m * k * 1.01, 0.14, tr.wave, tr.gain);
+                        if (xm && m > 0) this.playTone(m * k * 2, m * k * 2, 0.09, 'sine', tr.gain * 0.4);
                         if (b > 0 && i % 2 === 0) this.playTone(b * k, b * k, 0.22, 'sine', 0.055);
                         if (d) this.playNoise(d === 2 ? 0.09 : 0.04, d === 2 ? 0.05 : 0.025);
                         this.bgmStep++;
@@ -551,12 +567,17 @@
         // CONFIGURAÇÕES, PAUSA AUTOMÁTICA E DICAS
         // =========================================================================
         const SETTINGS_KEY = 'super_jaca_settings_v1';
-        const settings = { music: 0.8, sfx: 0.9, muted: false, shake: true, vibrate: true, tutorial: true, touch: 'auto', touchStyle: 'buttons', family: false, difficulty: 'normal', hints: {} };
+        const settings = { music: 0.8, sfx: 0.9, muted: false, shake: true, vibrate: true, tutorial: true, touch: 'auto', touchStyle: 'buttons', family: false, xmas: null, difficulty: 'normal', hints: {} };
         try {
             const rawS = localStorage.getItem(SETTINGS_KEY);
             if (rawS) Object.assign(settings, JSON.parse(rawS));
         } catch (err) {}
         if (!settings.hints || typeof settings.hints !== 'object') settings.hints = {};
+        function isXmasSeason() {
+            const d = new Date();
+            return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+        }
+        if (typeof settings.xmas !== 'boolean') settings.xmas = isXmasSeason();
         sound.muted = !!settings.muted;
         let settingsOpen = false, touchSeen = false, hintTimer = null, menuDescOrig = null;
 
@@ -642,6 +663,103 @@
             }
         }
 
+        const flakes = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random() * 1.6, d: Math.random() * 6.28 }));
+
+        function drawSnow() {
+            if (!settings.xmas) return;
+            const w = window.innerWidth, h = window.innerHeight;
+            ctx.save();
+            ctx.fillStyle = 'rgba(255,255,255,0.88)';
+            for (const f of flakes) {
+                f.y += 0.0011 * f.s; f.d += 0.02; f.x += Math.sin(f.d) * 0.0007;
+                if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+                if (f.x < 0) f.x += 1; else if (f.x > 1) f.x -= 1;
+                ctx.beginPath(); ctx.arc(f.x * w, f.y * h, 1 + f.s, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function applyXmasUI() {
+            const on = !!settings.xmas;
+            const lights = document.getElementById('xmasLights');
+            if (lights) {
+                if (!lights.children.length) {
+                    const cols = ['#ef4444', '#facc15', '#22c55e', '#38bdf8'];
+                    for (let i = 0; i < 34; i++) {
+                        const s = document.createElement('span');
+                        s.style.background = cols[i % 4];
+                        s.style.boxShadow = '0 0 8px ' + cols[i % 4];
+                        s.style.animationDelay = (i % 4) * 0.3 + 's';
+                        lights.appendChild(s);
+                    }
+                }
+                lights.classList.toggle('hidden', !on);
+            }
+            const badge = document.getElementById('menuBadge');
+            if (badge) badge.textContent = on ? '🎄 EDIÇÃO DE NATAL • MUNDOS 1-1 A 2-3' : 'PLATAFORMA TROPICAL • MUNDOS 1-1 A 2-3';
+            const h1 = document.querySelector('#startScreen h1');
+            if (h1) h1.innerHTML = on ? 'Super Jaca <span class="text-lime-400">Natal</span> 🎄' : 'Super Jaca <span class="text-lime-400">Bros</span>';
+        }
+
+        function drawMiniHat(x, y, f) {
+            ctx.save();
+            ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(x - 8, y + 2); ctx.lineTo(x + 8, y + 2); ctx.quadraticCurveTo(x, y - 12, x - f * 10, y - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(x - 9, y + 1, 18, 4); ctx.strokeRect(x - 9, y + 1, 18, 4);
+            ctx.beginPath(); ctx.arc(x - f * 10, y - 10, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawXmasTree(x, k) {
+            ctx.save();
+            ctx.lineWidth = 2;
+            ctx.fillStyle = '#7c5332'; ctx.strokeStyle = '#3e2614';
+            ctx.fillRect(x - 5 * k, groundY - 14 * k, 10 * k, 14 * k); ctx.strokeRect(x - 5 * k, groundY - 14 * k, 10 * k, 14 * k);
+            for (let i = 0; i < 3; i++) {
+                const by = groundY - (12 + i * 26) * k, hw = (36 - i * 9) * k, h = 42 * k;
+                ctx.fillStyle = i % 2 ? '#15803d' : '#166534'; ctx.strokeStyle = '#052e16';
+                ctx.beginPath(); ctx.moveTo(x - hw, by); ctx.lineTo(x + hw, by); ctx.lineTo(x, by - h); ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
+            const cols = ['#ef4444', '#facc15', '#38bdf8', '#f472b6'];
+            const blink = Math.floor(performance.now() / 400);
+            [[-14, 20], [10, 30], [-6, 52], [16, 14], [4, 72], [-18, 38]].forEach(([dx, dy], i) => {
+                ctx.fillStyle = cols[(i + blink) % 4];
+                ctx.beginPath(); ctx.arc(x + dx * k, groundY - dy * k, 3 * k, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.font = Math.round(16 * k) + 'px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('⭐', x, groundY - 108 * k);
+            ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#450a0a';
+            ctx.fillRect(x + 16 * k, groundY - 10 * k, 12 * k, 10 * k); ctx.strokeRect(x + 16 * k, groundY - 10 * k, 12 * k, 10 * k);
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(x - 30 * k, groundY - 8 * k, 10 * k, 8 * k); ctx.strokeRect(x - 30 * k, groundY - 8 * k, 10 * k, 8 * k);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(x + 21 * k, groundY - 10 * k, 2 * k, 10 * k); ctx.fillRect(x - 26 * k, groundY - 8 * k, 2 * k, 8 * k);
+            ctx.restore();
+        }
+
+        function drawWinterDeco(stage, viewW) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            for (let i = -1; i < Math.ceil(viewW / 420) + 2; i++) {
+                const mx = i * 420 - ((cameraX * 0.1) % 420);
+                ctx.beginPath(); ctx.moveTo(mx + 150, groundY - 190); ctx.lineTo(mx + 121, groundY - 153); ctx.lineTo(mx + 179, groundY - 153); ctx.closePath(); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(mx + 320, groundY - 130); ctx.lineTo(mx + 293, groundY - 101); ctx.lineTo(mx + 347, groundY - 101); ctx.closePath(); ctx.fill();
+            }
+            ctx.fillStyle = '#f8fafc';
+            for (const seg of groundSegments) {
+                const sx = seg.x - cameraX;
+                if (sx + seg.w < -40 || sx > viewW + 40) continue;
+                const x0 = Math.max(0, sx), x1 = Math.min(viewW, sx + seg.w);
+                if (x1 <= x0) continue;
+                ctx.fillRect(x0, groundY - 3, x1 - x0, 9);
+                for (let x = x0 - ((x0 - sx) % 18); x < x1; x += 18) {
+                    ctx.beginPath(); ctx.arc(x + 9, groundY + 6, 9, 0, Math.PI); ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
         function openSettings() {
             settingsOpen = true;
             refreshSettingsUI();
@@ -670,6 +788,8 @@
             setBtn('setVibrate', settings.vibrate, '📱 Vibração');
             setBtn('setHints', settings.tutorial, '💡 Dicas');
             setBtn('setFamily', settings.family, '👨‍👩‍👧 Modo família');
+            setBtn('setXmas', settings.xmas, '🎄 Tema de Natal');
+            applyXmasUI();
             const md = document.getElementById('menuDesc');
             if (md) {
                 if (menuDescOrig === null) menuDescOrig = md.innerHTML;
@@ -701,6 +821,7 @@
             });
             $('setShake').addEventListener('click', () => { settings.shake = !settings.shake; saveSettings(); refreshSettingsUI(); });
             $('setVibrate').addEventListener('click', () => { settings.vibrate = !settings.vibrate; saveSettings(); refreshSettingsUI(); vibrate(60); });
+            $('setXmas').addEventListener('click', () => { settings.xmas = !settings.xmas; saveSettings(); refreshSettingsUI(); });
             $('setFamily').addEventListener('click', () => {
                 settings.family = !settings.family;
                 saveSettings(); refreshSettingsUI(); updateHUD(); renderRecords();
@@ -745,6 +866,23 @@
         document.addEventListener('contextmenu', (e) => {
             if (e.target.closest && e.target.closest('#touchControls')) e.preventDefault();
         });
+        const seqToArr = (list) => list.flatMap(([n, d]) => [n, ...Array(d - 1).fill(0)]);
+        const N = { B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5 };
+        const XMAS_TRACKS = [
+            { ms: 150, wave: 'triangle', gain: 0.05, drum: [1, 0, 1, 0, 1, 0, 1, 0], // Jingle Bells
+              mel: seqToArr([[N.E5,2],[N.E5,2],[N.E5,4],[N.E5,2],[N.E5,2],[N.E5,4],[N.E5,2],[N.G5,2],[N.C5,3],[N.D5,1],[N.E5,8],
+                             [N.F5,2],[N.F5,2],[N.F5,3],[N.F5,1],[N.F5,2],[N.E5,2],[N.E5,2],[N.E5,1],[N.E5,1],[N.E5,2],[N.D5,2],[N.D5,2],[N.E5,2],[N.D5,4],[N.G5,4]]),
+              bass: [130.81, 0, 196, 0, 130.81, 0, 196, 0] },
+            { ms: 145, wave: 'triangle', gain: 0.05, drum: [1, 0, 0, 1, 0, 0, 1, 0], // We Wish You a Merry Christmas
+              mel: seqToArr([[N.D5,2],[N.G5,2],[N.G5,1],[N.A5,1],[N.G5,1],[N.Fs5,1],[N.E5,2],[N.E5,2],[N.E5,2],[N.A5,2],[N.A5,1],[N.B5,1],[N.A5,1],[N.G5,1],
+                             [N.Fs5,2],[N.D5,2],[N.D5,2],[N.B5,2],[N.B5,1],[N.C6,1],[N.B5,1],[N.A5,1],[N.G5,2],[N.E5,2],[N.D5,1],[N.D5,1],[N.E5,2],[N.A5,2],[N.Fs5,2],[N.G5,6],[0,14]]),
+              bass: [98, 0, 146.83, 0, 98, 0, 146.83, 0] },
+            { ms: 150, wave: 'triangle', gain: 0.05, drum: [1, 0, 1, 0, 1, 1, 1, 0], // Deck the Halls
+              mel: seqToArr([[N.G5,3],[N.F5,1],[N.E5,2],[N.C5,2],[N.D5,2],[N.E5,2],[N.F5,2],[N.D5,2],[N.E5,3],[N.D5,1],[N.C5,2],[N.B4,2],[N.C5,8],
+                             [N.G5,1],[N.G5,1],[N.G5,1],[N.G5,1],[N.A5,2],[N.B5,2],[N.A5,1],[N.A5,1],[N.A5,1],[N.A5,1],[N.B5,2],[N.A5,1],[N.G5,1],
+                             [N.G5,3],[N.F5,1],[N.E5,2],[N.F5,2],[N.D5,2],[N.E5,2],[N.D5,2],[N.C5,2]]),
+              bass: [130.81, 0, 196, 0, 130.81, 0, 196, 0] }
+        ];
         const TRACKS = [
             { ms: 175, wave: 'triangle', gain: 0.045, drum: [2,0,0,0,1,0,0,0],
               mel: [523.25,0,659.25,783.99,1046.50,0,783.99,659.25, 587.33,0,698.46,880,987.77,0,880,698.46, 523.25,659.25,783.99,880,783.99,659.25,587.33,659.25, 523.25,0,392,0,523.25,0,0,0],
@@ -819,7 +957,8 @@
             { id: 'star', name: 'Estrela Cadente', desc: 'Pegue uma estrela' },
             { id: 'boss', name: 'Matador de Rei', desc: 'Derrote o Rei Espermatozoide' },
             { id: 'world2', name: 'Novos Horizontes', desc: 'Chegue ao Mundo 2' },
-            { id: 'champion', name: 'Lenda da Jaca', desc: 'Zere o jogo' }
+            { id: 'champion', name: 'Lenda da Jaca', desc: 'Zere o jogo' },
+            { id: 'natal', name: 'Espírito Natalino', desc: 'Conclua uma fase no modo Natal' }
         ];
         let toastTimer = null;
 
@@ -839,6 +978,7 @@
             saveData.achievements.push(id);
             let extra = '';
             if (id === 'boss' && !saveData.unlockedSkins.includes('gold')) { saveData.unlockedSkins.push('gold'); extra = ' • Skin Dourada!'; }
+            if (id === 'natal' && !saveData.unlockedSkins.includes('noel')) { saveData.unlockedSkins.push('noel'); extra = ' • Skin Noel!'; }
             if (saveData.achievements.length >= 8 && !saveData.unlockedSkins.includes('neon')) { saveData.unlockedSkins.push('neon'); extra = ' • Skin Neon!'; }
             sound.playAchievement();
             showToast('🏆 ' + a.name + extra);
@@ -861,6 +1001,7 @@
             saveData.stageBest[id] = { score: Math.max(prev.score || 0, pts), time: prev.time ? Math.min(prev.time, secs) : secs };
             if (better) addFloatingText(flagpole.x - 40, flagpole.y - 20, '🏆 NOVO RECORDE!', '#fde047');
             unlockAchievement('first_clear');
+            if (settings.xmas) unlockAchievement('natal');
             if (secs < 75) unlockAchievement('speedrun');
             if (!damageTaken) unlockAchievement('untouchable');
             persistSaveData();
@@ -884,7 +1025,8 @@
 
         function updateExtraSkins() {
             const defs = [['gold', 'skinGoldBtn', 'skinGoldStatus', 'bg-yellow-400/20 border-yellow-300', 'Derrote o Rei'],
-                          ['neon', 'skinNeonBtn', 'skinNeonStatus', 'bg-cyan-400/20 border-cyan-300', '8 conquistas']];
+                          ['neon', 'skinNeonBtn', 'skinNeonStatus', 'bg-cyan-400/20 border-cyan-300', '8 conquistas'],
+                          ['noel', 'skinNoelBtn', 'skinNoelStatus', 'bg-red-400/20 border-red-300', 'Fase no modo Natal']];
             for (const [id, btn, st, on, hint] of defs) {
                 const un = saveData.unlockedSkins.includes(id);
                 document.getElementById(btn).className = 'arcade-btn text-left p-3 rounded-2xl border transition flex items-center gap-3 ' + (saveData.selectedSkin === id ? on : 'bg-slate-900/65 border-white/10');
@@ -997,7 +1139,7 @@
                 e: [[440,'w'],[700,'a'],[1000,'w'],[1300,'w'],[1740,'w'],[2060,'h'],[2200,'w'],[2300,'a'],[2700,'w'],[2850,'h'],[3260,'w']]
             },
             { // 1-3
-                b: [[360,0,'?C?b?'],[640,1,'b?b?'],[1000,0,'?b?Lb'],[1250,1,'bHb'],[1420,0,'?b?'],[1900,0,'b?b?b'],[2150,1,'?bSb?'],[2380,0,'?b?'],[2750,1,'b?bMb'],[2980,0,'?b?b?'],[3480,1,'b?b']],
+                b: [[360,0,'?C?b?'],[640,1,'b?b?'],[1000,0,'?b?Lb'],[1250,1,'bHb'],[1420,0,'?b?'],[1900,0,'b?b?b'],[2150,1,'?bSb?'],[2380,0,'?b?'],[2750,1,'b?bMb'],[2980,0,'?b?b?'],[3500,0,'?LH?']],
                 p: [[500,56,1],[1220,64,0,1],[1580,56],[1830,56,0,1],[2100,64],[2300,56,0,1],[2680,64,0,1],[2900,56],[3200,64]],
                 s: [[4000,6,1]],
                 m: [[1742,70,36,0,0.035],[2590,80,0,44,0.04],[3367,70,40,0,0.035]], f: [1360,2000,2840], h: [[2200,148,'S']], boss: { x: 3720, minX: 3480, maxX: 3900, trigger: 3600, hp: 5 },
@@ -1023,7 +1165,7 @@
                 e: [[400,'w'],[600,'a'],[800,'w'],[900,'h'],[1150,'a'],[1290,'w'],[1600,'w'],[1700,'a'],[1850,'f'],[1900,'h'],[2300,'a'],[2350,'w'],[2550,'f'],[2650,'h'],[2760,'a'],[3050,'w'],[3200,'h'],[3300,'a'],[3720,'a'],[3780,'w']]
             },
             { // 2-3
-                b: [[300,0,'?b?C?'],[520,1,'b?b'],[780,0,'b?bLb'],[1000,1,'?bHb?'],[1400,0,'?b?b?'],[1650,1,'bSb?'],[2100,0,'?b?b'],[2300,1,'b?bFb'],[2800,0,'?b?b?'],[3050,1,'bMb?b'],[3480,1,'b?b']],
+                b: [[300,0,'?b?C?'],[520,1,'b?b'],[780,0,'b?bLb'],[1000,1,'?bHb?'],[1400,0,'?b?b?'],[1650,1,'bSb?'],[2100,0,'?b?b'],[2300,1,'b?bFb'],[2800,0,'?b?b?'],[3050,1,'bMb?b'],[3500,0,'?LSH?']],
                 p: [[420,56,1],[1330,56,0,1],[1600,64,0,1],[1830,56,0,1],[2040,56],[2500,64,0,1],[2740,56,0,1],[3150,64,0,1]],
                 s: [[4300,6,1]],
                 m: [[650,70,36,0,0.035],[1253,80,0,44,0.04],[1953,70,40,0,0.04],[2655,80,0,44,0.045],[3350,70,40,0,0.04]],
@@ -1363,7 +1505,7 @@
 
             if (L.boss) {
                 const B = L.boss;
-                boss = { x: B.x, y: groundY - 72, w: 92, h: 72, vx: -1.7, vy: 0, kind: B.kind || 'king', hp: B.hp, maxHp: B.hp, inv: 0, jumpT: 0, phase: 0,
+                boss = { x: B.x, y: groundY - 72, w: 92, h: 72, vx: -1.4, vy: 0, kind: B.kind || 'king', hp: (settings.difficulty === 'easy' ? Math.ceil(B.hp * 0.6) : B.hp), maxHp: (settings.difficulty === 'easy' ? Math.ceil(B.hp * 0.6) : B.hp), inv: 0, jumpT: 0, phase: 0,
                          dead: false, active: false, grounded: true, minX: B.minX, maxX: B.maxX, trigger: B.trigger };
             }
 
@@ -1389,6 +1531,12 @@
                     player.y = groundY - player.h - 12;
                     enemies = enemies.filter((e) => e.x > checkpoint.x + 260);
                     cameraX = Math.max(0, checkpoint.x - window.innerWidth * 0.34);
+                    if (L.boss && checkpoint.x >= L.boss.minX - 60) {
+                        player.growBig();
+                        player.flower = true;
+                        player.y = groundY - player.h - 12;
+                        addFloatingText(checkpoint.x + 20, groundY - 120, '🌺 AJUDA: FLOR DE FOGO!', '#fdba74');
+                    }
                 }
             }
 
@@ -1431,6 +1579,10 @@
             vibrate(60);
             hitStop = 5; screenShake = 10;
             addScore(200);
+            if (boss.hp > 0 && boss.hp % 2 === 0) {
+                items.push({ x: boss.x + boss.w / 2 - 14, y: boss.y - 10, w: 28, h: 28, type: player.flower ? 'heart' : 'flower',
+                             vx: (player.x < boss.x ? -1 : 1) * 1.4, vy: -5, grounded: false, bob: 0, spawnGrace: 20 });
+            }
             spawnParticles(boss.x + boss.w / 2, boss.y + boss.h / 2, '#fde047', 16);
             addFloatingText(boss.x + boss.w / 2, boss.y - 20, boss.hp > 0 ? 'ACERTOU! ' + boss.hp + '/' + boss.maxHp : 'DERROTADO!', '#fef08a');
             if (boss.hp <= 0) {
@@ -1566,14 +1718,14 @@
             c.save();
             const g = c.createLinearGradient(0, 0, 0, h);
             g.addColorStop(0, '#38bdf8'); g.addColorStop(0.5, '#bae6fd');
-            g.addColorStop(0.5, '#4ade80'); g.addColorStop(1, '#15803d');
+            g.addColorStop(0.5, settings.xmas ? '#f1f5f9' : '#4ade80'); g.addColorStop(1, settings.xmas ? '#cbd5e1' : '#15803d');
             c.fillStyle = g; c.fillRect(0, 0, w, h);
             c.fillStyle = '#ffffff';
             for (let i = 0; i < 5; i++) {
                 const cx = ((i * 260 + t * 0.4) % (w + 200)) - 100, cy = 70 + (i % 3) * 34;
                 c.beginPath(); c.arc(cx, cy, 18, 0, Math.PI * 2); c.arc(cx + 18, cy - 4, 22, 0, Math.PI * 2); c.arc(cx + 38, cy, 16, 0, Math.PI * 2); c.fill();
             }
-            c.fillStyle = '#22c55e';
+            c.fillStyle = settings.xmas ? '#e2e8f0' : '#22c55e';
             for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(i * w / 5, h * 0.5 + 10, 70 + (i % 2) * 20, Math.PI, 0); c.fill(); }
             const P = STAGES.map((s, i) => mapNode(i, w, h));
             c.strokeStyle = '#a16207'; c.lineWidth = 12; c.lineCap = 'round'; c.setLineDash([2, 16]);
@@ -1606,6 +1758,7 @@
             if (rc) line('RECORDE: ' + rc.score.toLocaleString('pt-BR') + ' pts • ' + rc.time + 's', h * 0.34, Math.min(9, w / 42));
             line('❤️ x' + Math.max(0, player.lives || 0), h * 0.86, 14);
             if (Math.floor(t / 30) % 2 === 0) line('TOQUE OU APERTE ESPAÇO', h * 0.93, Math.min(10, w / 40));
+            drawSnow();
             c.restore();
         }
 
@@ -1631,6 +1784,7 @@
             drawScenery(stage);
             drawBlocksAndPipes();
             drawPlayer();
+            drawSnow();
             ctx.restore();
         }
 
@@ -2479,18 +2633,21 @@
                 if (!boss.active && player.x > boss.trigger) {
                     boss.active = true;
                     addFloatingText(boss.x + boss.w / 2, boss.y - 30, (boss.kind === 'queen' ? '👑 A RAINHA ESPERMATOZOIDE!' : '👑 O REI ESPERMATOZOIDE!'), '#fca5a5');
+                    hint('boss', 'Pise na cabeça do chefão ou use a 🌺 (' + (isTouchUI() ? 'botão TIRO' : 'Espaço/F') + '). A cada 2 acertos ele solta ajuda!');
                 }
                 if (boss.active) {
                     boss.phase += 0.1;
                     if (boss.inv > 0) boss.inv--;
                     const rage = boss.hp <= boss.maxHp * 0.4 ? 1.5 : 1;
-                    boss.x += (boss.kind === 'queen' ? (boss.mode === 'walk' || !boss.mode ? boss.vx * 0.7 : 0) : boss.vx * rage);
+                    const frozen = boss.inv > 20;
+                    boss.crouch = boss.kind !== 'queen' && boss.grounded && boss.jumpT > 140 / rage - 24;
+                    boss.x += (boss.crouch || frozen) ? 0 : (boss.kind === 'queen' ? (boss.mode === 'walk' || !boss.mode ? boss.vx * 0.7 : 0) : boss.vx * rage);
                     if (boss.x < boss.minX) { boss.x = boss.minX; boss.vx = Math.abs(boss.vx); }
                     if (boss.x + boss.w > boss.maxX) { boss.x = boss.maxX - boss.w; boss.vx = -Math.abs(boss.vx); }
                     boss.vy += 0.55; boss.y += boss.vy;
                     boss.grounded = false;
                     if (boss.y + boss.h >= groundY) { boss.y = groundY - boss.h; boss.vy = 0; boss.grounded = true; }
-                    if (boss.kind !== 'queen' && boss.grounded && ++boss.jumpT > 110 / rage) {
+                    if (boss.kind !== 'queen' && boss.grounded && ++boss.jumpT > 140 / rage) {
                         boss.jumpT = 0; boss.vy = -13;
                         boss.vx = (player.x < boss.x ? -1 : 1) * Math.abs(boss.vx);
                         screenShake = 6;
@@ -2499,16 +2656,16 @@
                         boss.atkT = (boss.atkT || 0) + 1;
                         if (!boss.mode) boss.mode = 'walk';
                         if (boss.mode === 'walk') {
-                            if (boss.atkT % (rage > 1 ? 70 : 100) === 0) {
+                            if (boss.atkT % (rage > 1 ? 85 : 120) === 0) {
                                 const sd = player.x < boss.x ? -1 : 1;
-                                for (const svy of [-1.5, -4, -6.5]) bossShots.push({ x: boss.x + boss.w / 2, y: boss.y + 30, vx: sd * 4.2, vy: svy, r: 8, life: 140 });
+                                for (const svy of [-1.5, -4, -6.5]) bossShots.push({ x: boss.x + boss.w / 2, y: boss.y + 30, vx: sd * 3.6, vy: svy, r: 8, life: 140 });
                                 sound.playShoot();
                             }
                             if (boss.atkT > 280) { boss.mode = 'tele'; boss.atkT = 0; }
                         } else if (boss.mode === 'tele') {
-                            if (boss.atkT > 45) { boss.mode = 'dash'; boss.dashDir = player.x + player.w / 2 < boss.x + boss.w / 2 ? -1 : 1; boss.atkT = 0; }
+                            if (boss.atkT > 55) { boss.mode = 'dash'; boss.dashDir = player.x + player.w / 2 < boss.x + boss.w / 2 ? -1 : 1; boss.atkT = 0; }
                         } else {
-                            boss.x += boss.dashDir * 8;
+                            boss.x += boss.dashDir * 7;
                             boss.vx = boss.dashDir * Math.abs(boss.vx);
                             boss.x = Math.max(boss.minX, Math.min(boss.maxX - boss.w, boss.x));
                             if (boss.x <= boss.minX || boss.x + boss.w >= boss.maxX || boss.atkT > 90) { boss.mode = 'walk'; boss.atkT = 0; screenShake = 8; }
@@ -2519,7 +2676,7 @@
                         const stomp = player.vy > 0 && (player.y + player.h - player.vy) <= boss.y + boss.h * 0.5;
                         if (stomp) { if (boss.inv <= 0) hurtBoss(1); player.vy = -11.5; }
                         else if (furyActiveTimer > 0) { if (boss.inv <= 0) hurtBoss(1); }
-                        else damagePlayer('O Rei Espermatozoide te esmagou!');
+                        else if (boss.inv <= 20) damagePlayer('O Rei Espermatozoide te esmagou!');
                     }
                     for (let j = projectiles.length - 1; j >= 0; j--) {
                         const pr = projectiles[j];
@@ -2648,15 +2805,15 @@
                 const px = p.x - cameraX;
                 if (px + p.w < -40 || px > window.innerWidth + 40) continue;
 
-                ctx.fillStyle = '#16a34a';
-                ctx.strokeStyle = '#052e16';
+                ctx.fillStyle = settings.xmas ? '#f8fafc' : '#16a34a';
+                ctx.strokeStyle = settings.xmas ? '#7f1d1d' : '#052e16';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
                 ctx.rect(px + 3, p.y + 18, p.w - 6, p.h - 18);
                 ctx.fill();
                 ctx.stroke();
 
-                ctx.fillStyle = '#22c55e';
+                ctx.fillStyle = settings.xmas ? '#dc2626' : '#22c55e';
                 ctx.beginPath();
                 ctx.rect(px - 2, p.y, p.w + 4, 20);
                 ctx.fill();
@@ -2672,6 +2829,24 @@
                 ctx.fillText('⬇️', p.x - cameraX + p.w / 2, p.y - 16 + Math.sin(performance.now() / 200) * 3);
             }
 
+            if (settings.xmas) {
+                for (const p of pipes) {
+                    const px = p.x - cameraX;
+                    if (px + p.w < -40 || px > window.innerWidth + 40) continue;
+                    ctx.save();
+                    ctx.beginPath(); ctx.rect(px + 4, p.y + 20, p.w - 8, p.h - 20); ctx.clip();
+                    ctx.fillStyle = '#dc2626';
+                    const dxs = p.h - 20;
+                    for (let k = -4; k < 8; k++) {
+                        const sx = px + 4 + k * 14;
+                        ctx.beginPath(); ctx.moveTo(sx, p.y + p.h); ctx.lineTo(sx + 7, p.y + p.h); ctx.lineTo(sx + 7 + dxs, p.y + 20); ctx.lineTo(sx + dxs, p.y + 20); ctx.closePath(); ctx.fill();
+                    }
+                    ctx.restore();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(px - 2, p.y - 3, p.w + 4, 5);
+                }
+            }
+
             // Blocos "?" e Tijolos simples
             for (const b of blocks) {
                 const bx = b.x - cameraX;
@@ -2679,7 +2854,15 @@
                 if (bx + b.w < -40 || bx > window.innerWidth + 40) continue;
 
                 if (b.type === 'hidden') continue;
-                if (b.type === 'question') {
+                if (b.type === 'question' && settings.xmas) {
+                    const red = Math.round(b.x / 36) % 2 === 0;
+                    ctx.fillStyle = red ? '#dc2626' : '#15803d'; ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.roundRect(bx, by, b.w, b.h, 4); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#fde047';
+                    ctx.fillRect(bx + b.w / 2 - 3, by, 6, b.h); ctx.fillRect(bx, by + b.h / 2 - 3, b.w, 6);
+                    ctx.beginPath(); ctx.ellipse(bx + b.w / 2 - 6, by - 1, 6, 4, -0.4, 0, Math.PI * 2); ctx.ellipse(bx + b.w / 2 + 6, by - 1, 6, 4, 0.4, 0, Math.PI * 2);
+                    ctx.fill(); ctx.strokeStyle = '#a16207'; ctx.lineWidth = 1.5; ctx.stroke();
+                } else if (b.type === 'question') {
                     ctx.fillStyle = ['#e8a317', '#f5b82e', '#fcd34d', '#f5b82e'][Math.floor(performance.now() / 180) % 4];
                     ctx.strokeStyle = '#78350f';
                     ctx.lineWidth = 2.5;
@@ -2720,12 +2903,18 @@
                     ctx.moveTo(bx + b.w / 4, by + b.h / 2); ctx.lineTo(bx + b.w / 4, by + b.h);
                     ctx.moveTo(bx + b.w * 0.75, by + b.h / 2); ctx.lineTo(bx + b.w * 0.75, by + b.h);
                     ctx.stroke();
+                    if (settings.xmas) {
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.fillRect(bx + 1, by - 2, b.w - 2, 6);
+                        ctx.beginPath(); ctx.arc(bx + 9, by + 5, 3, 0, Math.PI); ctx.arc(bx + 24, by + 6, 3.5, 0, Math.PI); ctx.fill();
+                    }
                 }
             }
         }
 
         function drawScenery(stage) {
             const viewW = window.innerWidth;
+            if (settings.xmas && !stage.underground) drawWinterDeco(stage, viewW);
             const dark = !!stage.stars;
             ctx.lineWidth = 2;
             const blob = (parts, x, k, fill) => {
@@ -2742,10 +2931,17 @@
                 const x = s.x - cameraX;
                 if (x < -100 || x > viewW + 100) continue;
                 const k = s.s;
+                if (settings.xmas && s.type === 'tree') { drawXmasTree(x, k); continue; }
                 if (s.type === 'bush') {
                     blob([[-22, 12, 14], [0, 18, 19], [22, 12, 14]], x, k, dark ? '#166534' : '#22c55e');
                     ctx.fillStyle = dark ? '#22c55e' : '#86efac';
                     ctx.beginPath(); ctx.arc(x - 6 * k, groundY - 24 * k, 4 * k, 0, Math.PI * 2); ctx.fill();
+                    if (settings.xmas) {
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.beginPath(); ctx.ellipse(x, groundY - 33 * k, 13 * k, 5 * k, 0, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = '#dc2626';
+                        for (const bx2 of [-16, -4, 12, 22]) { ctx.beginPath(); ctx.arc(x + bx2 * k, groundY - 12 * k, 2.6 * k, 0, Math.PI * 2); ctx.fill(); }
+                    }
                 } else if (s.type === 'tree') {
                     ctx.fillStyle = '#7c5332'; ctx.strokeStyle = '#3e2614';
                     ctx.fillRect(x - 6 * k, groundY - 58 * k, 12 * k, 58 * k);
@@ -2860,6 +3056,7 @@
             const f = boss.vx >= 0 ? 1 : -1;
             const hx = x + boss.w / 2 + f * 8, hy = boss.y + boss.h * 0.52;
             ctx.save();
+            if (boss.crouch) { const gy0 = boss.y + boss.h; ctx.translate(0, gy0); ctx.scale(1, 0.82); ctx.translate(0, -gy0); }
             ctx.lineCap = 'round';
             ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 9;
             const w1 = Math.sin(boss.phase * 1.4) * 12, w2 = Math.cos(boss.phase * 1.4) * 14;
@@ -2931,7 +3128,17 @@
                 const cx = ix + it.w / 2;
                 const cy = it.y + it.h / 2 + bobOffset;
 
-                if (it.type === 'coin') {
+                if (it.type === 'coin' && settings.xmas) {
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.fillStyle = ['#ef4444', '#22c55e', '#facc15'][Math.abs(Math.floor(it.x / 50)) % 3];
+                    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(0, 2, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#e5e7eb'; ctx.fillRect(-3, -9, 6, 4); ctx.strokeRect(-3, -9, 6, 4);
+                    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                    ctx.beginPath(); ctx.arc(-3.5, -1, 2.6, 0, Math.PI * 2); ctx.fill();
+                    ctx.restore();
+                } else if (it.type === 'coin') {
                     // Gomo de jaca dourado
                     ctx.save();
                     ctx.translate(cx, cy);
@@ -3089,6 +3296,7 @@
                     ctx.fillStyle = '#0f172a';
                     ctx.beginPath(); ctx.arc(bx - 5 + f2 * 1.5, by - 2, 1.8, 0, Math.PI * 2); ctx.arc(bx + 5 + f2 * 1.5, by - 2, 1.8, 0, Math.PI * 2); ctx.fill();
                     ctx.beginPath(); ctx.moveTo(bx - 9, by - 8); ctx.lineTo(bx - 2, by - 6); ctx.moveTo(bx + 9, by - 8); ctx.lineTo(bx + 2, by - 6); ctx.stroke();
+                    if (settings.xmas) drawMiniHat(bx, by - 10, f2);
                     ctx.restore();
                     continue;
                 }
@@ -3133,6 +3341,8 @@
                     ctx.fillStyle = 'rgba(255,255,255,0.9)';
                     ctx.beginPath(); ctx.ellipse(headX, headY - 11, 8, 2 + fl, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
                 }
+
+                if (settings.xmas) drawMiniHat(headX, headY - 8, facing);
 
                 // Olho bravo virado para a frente
                 ctx.fillStyle = '#ef4444';
@@ -3196,7 +3406,7 @@
             if (player.invulnTimer > 0 && Math.floor(player.invulnTimer / 4) % 2 === 0) return;
             const skin = (twoPlayer && turn === 1) ? (saveData.selectedSkin === 'daughter' ? 'classic' : 'daughter') : (saveData.selectedSkin || 'classic');
             const ws = Math.abs(player.vx) > 0.2 ? Math.sin(player.animTime * 1.5) : 0;
-            const key = [skin, player.isBig, player.facing, Math.round(ws * 5), furyActiveTimer > 0, player.grounded].join('|');
+            const key = [skin, settings.xmas, player.isBig, player.facing, Math.round(ws * 5), furyActiveTimer > 0, player.grounded].join('|');
             const s = getPlayerSprite(key);
             if (starTimer > 0 && (starTimer > 120 || Math.floor(starTimer / 6) % 2 === 0)) {
                 const hue = Math.floor((performance.now() / 3) % 360);
@@ -3274,6 +3484,11 @@
                 lightSpike = '#22d3ee';
                 darkSpike = '#164e63';
                 outlineCol = '#083344';
+            } else if (skin === 'noel') {
+                baseGreen = '#b91c1c';
+                lightSpike = '#ef4444';
+                darkSpike = '#7f1d1d';
+                outlineCol = '#450a0a';
             }
             // Helper para desenhar textura granulada estritamente dentro do contorno
             const drawJackfruitTexture = (clipFn, densityStep = 5.0) => {
@@ -3467,6 +3682,14 @@
                 ctx.fill();
             }
 
+            if (settings.xmas) {
+                ctx.fillStyle = '#dc2626'; ctx.strokeStyle = '#450a0a'; ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.moveTo(cx - 14, py + 4); ctx.lineTo(cx + 14, py + 4); ctx.quadraticCurveTo(cx + 6, py - 22, cx - player.facing * 17, py - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath(); ctx.roundRect(cx - 16, py + 1, 32, 7, 3.5); ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(cx - player.facing * 17, py - 16, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            }
+
             // 5. Abertura oval da fantasia + rosto realista (cabelo escuro, barba cheia e sorrisão)
             const faceX = cx + player.facing * 2;
             const faceY = py + h * 0.25;
@@ -3647,6 +3870,7 @@
             drawEffects();
             drawBossBar();
             drawRushHud();
+            drawSnow();
 
             ctx.restore();
         }
@@ -3871,7 +4095,7 @@
             }
         });
 
-        for (const [sid, bid] of [['gold', 'skinGoldBtn'], ['neon', 'skinNeonBtn']]) {
+        for (const [sid, bid] of [['gold', 'skinGoldBtn'], ['neon', 'skinNeonBtn'], ['noel', 'skinNoelBtn']]) {
             document.getElementById(bid).addEventListener('click', () => {
                 if (saveData.unlockedSkins.includes(sid)) {
                     saveData.selectedSkin = sid;
